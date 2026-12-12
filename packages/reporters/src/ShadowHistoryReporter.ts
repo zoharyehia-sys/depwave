@@ -10,11 +10,15 @@ export const floorPercent = (x: number): string => `${Math.floor(x * 1000 + 1e-9
 const CATEGORY: Record<MissCategory, string> = {
   'test-discovery': 'not recognized as a test file',
   flaky: 'flaky: passed in another run of the same commit',
+  'unresolved-import': 'an import on its path did not resolve',
+  'symbol-narrowing': 'depends on a changed file, not on what changed in it',
   unexplained: 'unexplained',
 };
 
 const ADVICE: Record<MissCategory, string> = {
-  unexplained: 'Unexplained misses are a dependency depwave did not see until shown otherwise: run `depwave why <test> --head <sha>`, and please report it.',
+  unexplained: 'Unexplained misses are a dependency no import shows (a file read at runtime, an environment variable) until shown otherwise: run `depwave why <test> --head <sha>`, and please report it.',
+  'unresolved-import': 'Unresolved imports hide edges: fix the import or the resolver config (tsconfig paths, package exports), and please report it if the import is valid.',
+  'symbol-narrowing': 'Symbol-narrowing misses depend on a changed file but not on what changed in it: flaky, or a link symbol analysis missed. `depwave why <test> --granularity file` shows the file path; please report the second kind (`--granularity file` would have selected them).',
   flaky: 'Flaky misses failed without the change: fix or quarantine those tests, or they will keep looking like misses.',
   'test-discovery': "Files depwave doesn't recognize as tests can never be selected: rename them to a test pattern, or keep them out of the runs you compare.",
 };
@@ -112,5 +116,5 @@ export function renderShadowHistoryMarkdown(h: ShadowHistory): string {
 }
 
 function categories(h: ShadowHistory): MissCategory[] {
-  return (['unexplained', 'flaky', 'test-discovery'] as const).filter((c) => h.misses.some((m) => m.category === c));
+  return (['unexplained', 'symbol-narrowing', 'unresolved-import', 'flaky', 'test-discovery'] as const).filter((c) => h.misses.some((m) => m.category === c));
 }

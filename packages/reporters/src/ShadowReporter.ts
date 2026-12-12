@@ -1,4 +1,4 @@
-import type { ShadowResult } from '@depwave/core';
+import type { MissDiagnosis, ShadowResult } from '@depwave/core';
 import { listPaths } from './triggers.js';
 
 export interface ShadowContext {
@@ -32,6 +32,30 @@ function headline(result: ShadowResult): string {
   }
 }
 
+const MAX_UNRESOLVED = 2;
+
+/** Where to look for the cause of one miss, in a sentence; undefined when there's nothing to add. */
+export function describeMiss(d: MissDiagnosis): string | undefined {
+  switch (d.kind) {
+    case 'unrecognized':
+      return undefined; // the missed line already says it
+    case 'narrowed':
+      return `it depends on changed ${listPaths(d.reachesChanged)} as a whole file, but not on what changed in ${d.reachesChanged.length === 1 ? 'it' : 'them'}, so symbol-level analysis ruled it out: if the failure comes from that change, symbol analysis missed a link (check \`depwave why <test> --granularity file\`, and please report it); otherwise the test is flaky`;
+    case 'unresolved': {
+      const shown = d.unresolved.slice(0, MAX_UNRESOLVED).map((u) => `${u.from} → '${u.specifier}' (${u.reason})`);
+      const more = d.unresolved.length > MAX_UNRESOLVED ? ` and ${d.unresolved.length - MAX_UNRESOLVED} more` : '';
+      return `${d.unresolved.length === 1 ? 'an import' : 'imports'} on its path didn't resolve, so depwave couldn't follow ${d.unresolved.length === 1 ? 'it' : 'them'}: ${shown.join(', ')}${more}`;
+    }
+    case 'no-path':
+      return `none of the ${plural(d.reaches, 'file')} it depends on (itself included) changed: a flaky test, or a dependency no import shows (a file read at runtime, an environment variable, a network call)`;
+  }
+}
+
+const diagnosisOf = (result: ShadowResult, path: string): string | undefined => {
+  const d = result.diagnoses?.find((x) => x.path === path);
+  return d && describeMiss(d);
+};
+
 const MISSED_HINT = 'Each one is either a flaky test or a dependency depwave did not see. Run `depwave why <test>` to check, and please report the second kind.';
 const SELECTED_NOT_RAN = 'everything was selected, but these have no result';
 const NOT_RUN_HINT =
@@ -47,7 +71,11 @@ export function renderShadowText(result: ShadowResult, ctx: ShadowContext): stri
   const lines = [`depwave shadow ${short(ctx.base)}...${short(ctx.head)}: ${headline(result)} ${mark}`, `  ${savings(result)}`];
   // Under a global trigger the selection wasn't tested, so its failures were not "caught" by it.
   if (result.caught.length > 0) lines.push(`  ${result.basis.selectionTested ? 'caught' : 'failed'}: ${listPaths(result.caught, MAX_LISTED)}`);
-  for (const path of result.missed) lines.push(`  missed: ${path}${result.unrecognized.includes(path) ? ' (not recognized as a test file)' : ''}`);
+  for (const path of result.missed) {
+    lines.push(`  missed: ${path}${result.unrecognized.includes(path) ? ' (not recognized as a test file)' : ''}`);
+    const why = diagnosisOf(result, path);
+    if (why) lines.push(`    ${why}`);
+  }
   if (result.missed.length > 0) lines.push(`  ${MISSED_HINT}`);
   if (result.partial && !result.runAll) lines.push(`  no result for: ${listPaths(result.notRun, MAX_LISTED)}`, `  ${NOT_RUN_HINT}`);
   if (result.partial && result.runAll) lines.push(`  ${SELECTED_NOT_RAN}: ${listPaths(result.notRun, MAX_LISTED)}`);
@@ -66,7 +94,10 @@ export function renderShadowMarkdown(result: ShadowResult, ctx: ShadowContext): 
   const lines = [`#### 🕵️ Shadow check: ${headline(result)} ${icon}`, '', `Compared against the test run of \`${short(ctx.head)}\`: ${savings(result)}.`, ''];
   if (result.missed.length > 0) {
     lines.push('> [!CAUTION]', '> These tests failed, but depwave did not select them:');
-    for (const path of result.missed.slice(0, MAX_LISTED)) lines.push(`> - \`${path}\`${result.unrecognized.includes(path) ? ' (not recognized as a test file)' : ''}`);
+    for (const path of result.missed.slice(0, MAX_LISTED)) {
+      const why = diagnosisOf(result, path);
+      lines.push(`> - \`${path}\`${result.unrecognized.includes(path) ? ' (not recognized as a test file)' : ''}${why ? `: ${why}` : ''}`);
+    }
     if (result.missed.length > MAX_LISTED) lines.push(`> - … and ${result.missed.length - MAX_LISTED} more`);
     lines.push('>', `> ${MISSED_HINT}`, '');
   }

@@ -221,6 +221,7 @@ $ depwave shadow --base main --results results.json
 depwave shadow 2f61664a3bd4...d0d3fed2d141: 1 failing test file NOT selected ✘
   a selective run would have run 3 of 6 test files (50% skipped)
   missed: packages/app/src/profile.test.ts
+    it depends on changed packages/utils/src/money.ts as a whole file, but not on what changed in it, so symbol-level analysis ruled it out: if the failure comes from that change, symbol analysis missed a link (check `depwave why <test> --granularity file`, and please report it); otherwise the test is flaky
   Each one is either a flaky test or a dependency depwave did not see. Run `depwave why <test>` to check, and please report the second kind.
 ```
 
@@ -237,6 +238,11 @@ depwave shadow 2f61664a3bd4...d0d3fed2d141: 1 failing test file NOT selected ✘
 > how much a selective run would have saved. Confidence comes from many runs where tests actually failed and were all
 > selected.
 
+- **Every miss comes with a diagnosis** from the dependency graph at head. It names the changed file the test depends
+  on as a whole when symbol-level analysis ruled it out (here `profile.test.ts` reaches `money.ts` only through the
+  `@acme/utils` barrel, so the failure is unrelated to the change), or the imports on its path that didn't resolve, or
+  says the test depends on nothing that changed: a flaky test, or a file read at runtime, an environment variable or a
+  network call. In JSON, it's `shadow.diagnoses`.
 - Everything selected isn't the same as everything ran. When a global trigger selects every test, the report says so,
   lists test files that have no result, and calls failures `failed`, not `caught`. In JSON, `shadow.basis` keeps the
   two apart: `selectionTested` and `complete`.
@@ -268,8 +274,8 @@ depwave shadow history: no miss in 412 observed failures, not yet enough to show
   (Clopper-Pearson) one-sided lower bound, and the verdict is `ready` only when it reaches `--target` (default 99.9%) at
   `--confidence` (default 95%): about 3,000 observed failures with no miss.
 - **Every miss is labeled.** `flaky` when another run of the same commit had a non-failing result for the file,
-  `test-discovery` when depwave doesn't see the file as a test, otherwise `unexplained`: a dependency depwave didn't see
-  until `depwave why` shows otherwise. Any miss makes the verdict `missed`, whatever its label.
+  `test-discovery` when depwave doesn't see the file as a test, then from the run's diagnosis `unresolved-import` or
+  `symbol-narrowing`, otherwise `unexplained`: a dependency no import shows, until `depwave why` shows otherwise. Any miss makes the verdict `missed`, whatever its label.
 - **`--check` gates the switch:** it exits with 3 unless the verdict is `ready`. Folders are searched recursively, so a
   download of every build's artifact works as is. A byte-identical repeat of a record is counted once.
 

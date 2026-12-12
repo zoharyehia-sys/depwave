@@ -287,6 +287,49 @@ describe('depwave shadow', () => {
     }
   });
 
+  it('diagnoses each miss: symbol narrowing, an unresolved import on the way, or no path at all', async () => {
+    const { repo, commit: base } = TempRepo.from(
+      new Map([
+        ['package.json', '{ "name": "demo" }\n'],
+        ['src/util.ts', 'export const a = () => 1;\nexport const b = () => 2;\n'],
+        ['src/narrow.test.ts', "import { a } from './util';\nconsole.log(a());\n"],
+        ['src/loader.ts', "import schema from './gen/schema';\nexport const load = () => schema;\n"],
+        ['src/unres.test.ts', "import { load } from './loader';\nconsole.log(load());\n"],
+        ['src/c.ts', 'export const c = 1;\n'],
+        ['src/c.test.ts', "import { c } from './c';\nconsole.log(c);\n"],
+        ['src/alone.test.ts', 'console.log(1);\n'],
+      ]),
+    );
+    try {
+      repo.write('src/util.ts', 'export const a = () => 1;\nexport const b = () => 3;\n');
+      repo.write('src/c.ts', 'export const c = 2;\n');
+      const head = repo.commit('change b and c');
+      const failing = ['src/narrow.test.ts', 'src/unres.test.ts', 'src/c.test.ts', 'src/alone.test.ts'];
+      const args = ['shadow', '--cwd', repo.dir, '--base', base, '--head', head, '--no-cache', '--results', results(repo.dir, failing, [])];
+
+      const json = await run([...args, '--format', 'json']);
+      expect(json.code).toBe(EXIT_MISSED);
+      const { shadow } = JSON.parse(json.stdout);
+      expect(shadow.caught).toEqual(['src/c.test.ts']);
+      expect(shadow.diagnoses).toEqual([
+        { path: 'src/alone.test.ts', kind: 'no-path', reaches: 1, reachesChanged: [], unresolved: [] },
+        { path: 'src/narrow.test.ts', kind: 'narrowed', reaches: 2, reachesChanged: ['src/util.ts'], unresolved: [] },
+        { path: 'src/unres.test.ts', kind: 'unresolved', reaches: 2, reachesChanged: [], unresolved: [{ from: 'src/loader.ts', specifier: './gen/schema', reason: 'not-found' }] },
+      ]);
+
+      const text = (await run(args)).stdout;
+      expect(text).toContain('  missed: src/narrow.test.ts\n    it depends on changed src/util.ts as a whole file, but not on what changed in it, so symbol-level analysis ruled it out');
+      expect(text).toContain("  missed: src/unres.test.ts\n    an import on its path didn't resolve, so depwave couldn't follow it: src/loader.ts → './gen/schema' (not-found)");
+      expect(text).toContain('  missed: src/alone.test.ts\n    none of the 1 file it depends on (itself included) changed');
+
+      // The hint holds: whole-file analysis catches the narrowed one.
+      const file = JSON.parse((await run([...args, '--format', 'json', '--granularity', 'file'])).stdout);
+      expect(file.shadow.caught).toContain('src/narrow.test.ts');
+    } finally {
+      repo.dispose();
+    }
+  });
+
   it('is inconclusive on partial results, naming what has no result, with savings against every test file', async () => {
     const files = new Map([['package.json', '{ "name": "demo" }\n']]);
     for (const name of ['a', 'b']) {

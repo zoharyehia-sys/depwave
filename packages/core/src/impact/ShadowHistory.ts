@@ -18,12 +18,15 @@ export interface ShadowHistoryOptions {
 }
 
 /**
- * Why a test was missed, as far as the records can tell:
+ * Why a test was missed, as far as the records can tell, first match wins:
  * test-discovery: the failing file isn't a test file to depwave, so it could never be selected.
  * flaky: another run of the same head has a non-failing result for it, so the failure isn't tied to the change.
- * unexplained: neither. A dependency depwave didn't see, until `depwave why` says otherwise.
+ * unresolved-import: its diagnosis found an import on its path that didn't resolve: an edge depwave couldn't follow.
+ * symbol-narrowing: it depends on a changed file as a whole, but symbol-level analysis ruled it out: flaky, or a link
+ *   symbol analysis missed.
+ * unexplained: none of these. A dependency no import shows, until `depwave why` says otherwise.
  */
-export type MissCategory = 'test-discovery' | 'flaky' | 'unexplained';
+export type MissCategory = 'test-discovery' | 'flaky' | 'unresolved-import' | 'symbol-narrowing' | 'unexplained';
 
 export interface ShadowMiss {
   path: string;
@@ -98,7 +101,7 @@ export function aggregateShadow(records: readonly ShadowRecord[], options: Shado
   let caught = 0;
   let missed = 0;
   const reductions: number[] = [];
-  const misses = new Map<string, { count: number; heads: string[]; discovery: boolean; flaky: boolean }>();
+  const misses = new Map<string, { count: number; heads: string[]; discovery: boolean; flaky: boolean; unresolved: boolean; narrowed: boolean }>();
 
   for (const record of unique) {
     const { shadow } = record;
@@ -112,10 +115,13 @@ export function aggregateShadow(records: readonly ShadowRecord[], options: Shado
     if (shadow.totalTests > 0) reductions.push(Math.max(0, 1 - shadow.selected / shadow.totalTests));
 
     for (const path of shadow.missed) {
-      const entry = misses.get(path) ?? { count: 0, heads: [], discovery: false, flaky: false };
+      const entry = misses.get(path) ?? { count: 0, heads: [], discovery: false, flaky: false, unresolved: false, narrowed: false };
       entry.count++;
       if (!entry.heads.includes(record.head)) entry.heads.push(record.head);
-      if (shadow.unrecognized.includes(path)) entry.discovery = true;
+      const diagnosis = shadow.diagnoses?.find((d) => d.path === path);
+      if (shadow.unrecognized.includes(path) || diagnosis?.kind === 'unrecognized') entry.discovery = true;
+      if (diagnosis?.kind === 'unresolved') entry.unresolved = true;
+      if (diagnosis?.kind === 'narrowed') entry.narrowed = true;
       if (unique.some((other) => other.head === record.head && hadNonFailingResult(other.shadow, path))) entry.flaky = true;
       misses.set(path, entry);
     }
@@ -148,9 +154,17 @@ export function aggregateShadow(records: readonly ShadowRecord[], options: Shado
     failuresNeeded,
     reduction: reductions.length === 0 ? null : reductions.reduce((a, b) => a + b, 0) / reductions.length,
     misses: [...misses]
-      .map(([path, m]) => ({ path, count: m.count, heads: m.heads, category: (m.discovery ? 'test-discovery' : m.flaky ? 'flaky' : 'unexplained') as MissCategory }))
+      .map(([path, m]) => ({ path, count: m.count, heads: m.heads, category: categoryOf(m) }))
       .sort((a, b) => b.count - a.count || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
   };
+}
+
+function categoryOf(m: { discovery: boolean; flaky: boolean; unresolved: boolean; narrowed: boolean }): MissCategory {
+  if (m.discovery) return 'test-discovery';
+  if (m.flaky) return 'flaky';
+  if (m.unresolved) return 'unresolved-import';
+  if (m.narrowed) return 'symbol-narrowing';
+  return 'unexplained';
 }
 
 /** Records from before `basis` existed: derive it the way `compareShadow` does. */

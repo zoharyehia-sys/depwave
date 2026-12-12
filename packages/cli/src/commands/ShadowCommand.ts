@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { compareShadow } from '@depwave/core';
+import { compareShadow, diagnoseMiss } from '@depwave/core';
 import { GitService } from '@depwave/git';
 import { renderShadowMarkdown, renderShadowText } from '@depwave/reporters';
 import { Command, Option } from 'clipanion';
@@ -51,8 +51,11 @@ export class ShadowCommand extends Command {
 
       const pipeline = await createPipeline(cwd, { cache: this.cache, granularity: this.granularity });
       closeCache = () => pipeline.deps.cache?.close();
-      const { report, plan, testFiles } = await pipeline.impact({ base: this.base, head: this.head });
+      const { report, plan, testFiles, headGraph } = await pipeline.impact({ base: this.base, head: this.head });
       const result = compareShadow(plan, run, new Set(testFiles));
+      if (result.missed.length > 0) {
+        result.diagnoses = result.missed.map((path) => diagnoseMiss(path, headGraph, report.changedFiles, report.unresolved));
+      }
 
       const context = { base: report.base, head: report.head };
       const output = {

@@ -8,6 +8,10 @@ CLI and the JSON output.
 - **`depwave shadow history`:** adds up saved `depwave shadow --format json` outputs into observed recall, an exact
   confidence bound, how many more failures the evidence needs, and the average reduction. Misses are labeled flaky, test
   discovery or unexplained. `--check` exits with 3 until the evidence shows the target recall.
+- **Miss diagnosis:** every test `depwave shadow` reports as missed comes with where to look, read from the head
+  graph: the changed file it depends on as a whole when symbol-level analysis ruled it out, the imports on its path
+  that didn't resolve, or that nothing it depends on changed (flaky, or a dependency no import shows). JSON:
+  `shadow.diagnoses`. `shadow history` uses them to label misses `unresolved-import` or `symbol-narrowing`.
 - **Fix:** `--head WORKTREE` no longer fails with `git hash-object … Unable to hash <dir>/` when the working tree holds
   an untracked nested git repository. It's skipped, like a submodule.
 - **Fix:** `shadow` and `why` no longer treat a folder whose name starts with `..` (such as `..tests/`) as outside the

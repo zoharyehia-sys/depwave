@@ -73,6 +73,24 @@ describe('aggregateShadow', () => {
     ]);
   });
 
+  it('categorizes from the miss diagnoses: unresolved import, symbol narrowing; flaky evidence wins', () => {
+    const missedWith = (path: string, kind: 'narrowed' | 'unresolved' | 'no-path', head?: string) =>
+      record(result({ failed: [path], missed: [path], diagnoses: [{ path, kind, reaches: 2, reachesChanged: [], unresolved: [] }] }), head);
+    const history = aggregateShadow([
+      missedWith('u.test.ts', 'unresolved'),
+      missedWith('n.test.ts', 'narrowed'),
+      missedWith('p.test.ts', 'no-path'),
+      missedWith('f.test.ts', 'narrowed', 'same'),
+      record(result(), 'same'), // f.test.ts passed on a rerun of the same commit
+    ]);
+    expect(Object.fromEntries(history.misses.map((m) => [m.path, m.category]))).toEqual({
+      'u.test.ts': 'unresolved-import',
+      'n.test.ts': 'symbol-narrowing',
+      'p.test.ts': 'unexplained',
+      'f.test.ts': 'flaky',
+    });
+  });
+
   it('a rerun where the file had no result is not evidence of flakiness', () => {
     const history = aggregateShadow([
       record(result({ failed: ['a.test.ts'], missed: ['a.test.ts'] }), 'h'),

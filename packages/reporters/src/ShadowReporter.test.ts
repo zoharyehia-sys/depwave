@@ -1,6 +1,6 @@
 import type { ShadowResult } from '@depwave/core';
 import { describe, expect, it } from 'vitest';
-import { renderShadowMarkdown, renderShadowText } from './ShadowReporter.js';
+import { describeMiss, renderShadowMarkdown, renderShadowText } from './ShadowReporter.js';
 
 const ctx = { base: '0123456789abcdef0123456789abcdef01234567', head: 'HEAD' };
 const result = (overrides: Partial<ShadowResult>): ShadowResult => ({
@@ -46,6 +46,25 @@ describe('shadow reporters', () => {
     const md = renderShadowMarkdown(partial, ctx);
     expect(md).toContain('#### 🕵️ Shadow check: no miss seen, but 5 of 6 test files have no result ⚠️');
     expect(md).toContain("> 5 test files depwave knows have no result, so this run can't confirm depwave would have caught a failure there");
+  });
+
+  it('describes each kind of miss diagnosis, capping the unresolved imports listed', () => {
+    const base = { path: 't.test.ts', reaches: 4, reachesChanged: [] as string[], unresolved: [] as Array<{ from: string; specifier: string; reason: string }> };
+    expect(describeMiss({ ...base, kind: 'unrecognized' })).toBeUndefined();
+    expect(describeMiss({ ...base, kind: 'narrowed', reachesChanged: ['a.ts', 'b.ts'] })).toMatch(/^it depends on changed a\.ts and b\.ts as a whole file, but not on what changed in them, .*--granularity file.*otherwise the test is flaky$/);
+    const open = (n: number) => ({ from: `l${n}.ts`, specifier: `./x${n}`, reason: 'not-found' });
+    expect(describeMiss({ ...base, kind: 'unresolved', unresolved: [open(1), open(2), open(3)] })).toBe(
+      "imports on its path didn't resolve, so depwave couldn't follow them: l1.ts → './x1' (not-found), l2.ts → './x2' (not-found) and 1 more",
+    );
+    expect(describeMiss({ ...base, kind: 'no-path' })).toMatch(/^none of the 4 files it depends on \(itself included\) changed: a flaky test/);
+  });
+
+  it('markdown: each miss carries its diagnosis', () => {
+    const md = renderShadowMarkdown(
+      result({ verdict: 'missed', failed: ['a.test.ts'], missed: ['a.test.ts'], diagnoses: [{ path: 'a.test.ts', kind: 'no-path', reaches: 2, reachesChanged: [], unresolved: [] }] }),
+      ctx,
+    );
+    expect(md).toContain('> - `a.test.ts`: none of the 2 files it depends on (itself included) changed');
   });
 
   it('text: unattributed failures are mentioned next to a miss, not only in an inconclusive headline', () => {

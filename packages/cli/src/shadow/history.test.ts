@@ -34,6 +34,8 @@ describe('parseShadowRecord', () => {
     expect(parseShadowRecord(output({ missed: 'a.test.ts' }), 'x')).toMatch(/shadow\.missed is not a list of paths/);
     expect(parseShadowRecord(output({ selected: -1 }), 'x')).toMatch(/shadow\.selected is not a count/);
     expect(parseShadowRecord(output({ basis: { selectionTested: 'yes' } }), 'x')).toMatch(/bad shadow\.basis/);
+    expect(parseShadowRecord(output({ diagnoses: [{ path: 'a.test.ts', kind: 'guess' }] }), 'x')).toMatch(/bad shadow\.diagnoses/);
+    expect(parseShadowRecord(output({ diagnoses: [{ path: 'a.test.ts', kind: 'narrowed' }] }), 'x')).toMatchObject({ head: 'h' });
   });
 });
 

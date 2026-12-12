@@ -54,6 +54,7 @@ function jsonFiles(dir: string): string[] {
   return found;
 }
 
+const DIAGNOSIS_KINDS = new Set<string>(['unrecognized', 'narrowed', 'unresolved', 'no-path']);
 const VERDICTS = new Set<string>(['sound', 'missed', 'inconclusive']);
 const STRING_LISTS = ['notRun', 'failed', 'caught', 'missed', 'unrecognized'] as const;
 const NUMBERS = ['selected', 'ran', 'totalTests', 'unattributedFailures'] as const;
@@ -81,6 +82,10 @@ export function parseShadowRecord(content: string, source: string): ShadowRecord
   const basis = shadow['basis'];
   if (basis !== undefined && !(isObject(basis) && typeof basis['selectionTested'] === 'boolean' && typeof basis['complete'] === 'boolean')) {
     return `${notRecord} (bad shadow.basis)`;
+  }
+  const diagnoses = shadow['diagnoses'];
+  if (diagnoses !== undefined && !(Array.isArray(diagnoses) && diagnoses.every((d) => isObject(d) && typeof d['path'] === 'string' && DIAGNOSIS_KINDS.has(d['kind'] as string)))) {
+    return `${notRecord} (bad shadow.diagnoses)`;
   }
   return {
     source,
