@@ -203,6 +203,20 @@ describe('GitService (against a real repo)', () => {
       expect(tracked.has('ignored.log')).toBe(false);
     });
 
+    it('skips an untracked nested git repository instead of failing to hash it', async () => {
+      const nested = new TempRepo();
+      try {
+        nested.write('f.txt', 'x\n');
+        nested.commit('nested');
+        execFileSync('git', ['clone', '-q', nested.dir, join(repo.dir, 'vendored', 'inner')]);
+        expect((await service.diff(c2, WORKTREE)).some((c) => c.path.endsWith('/'))).toBe(false);
+        expect((await service.listTracked(WORKTREE)).some((f) => f.path.endsWith('/'))).toBe(false);
+      } finally {
+        nested.dispose();
+        rmSync(join(repo.dir, 'vendored'), { recursive: true, force: true });
+      }
+    });
+
     it('reads current file content', async () => {
       expect(await service.readBlob(WORKTREE, 'src/a.ts')).toBe('dirty\n');
       const blobs = await service.readBlobs(WORKTREE, ['src/a.ts', 'src/e.ts']);
