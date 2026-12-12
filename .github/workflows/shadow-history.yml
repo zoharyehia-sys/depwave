@@ -1,0 +1,57 @@
+name: Shadow history
+
+# What the shadow checks of many CI builds add up to: observed recall, its confidence bound, and how many more failures
+# the evidence needs before selective runs are backed by it. CI uploads one `depwave-shadow.json` per build; this
+# downloads the recent ones and runs `depwave shadow history` over them. The report goes to the job summary.
+
+on:
+  schedule:
+    - cron: '41 5 * * 1' # Mondays
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: How many recent CI runs to read (artifacts expire after 90 days)
+        default: '200'
+
+permissions:
+  contents: read
+  actions: read # to list CI runs and download their artifacts
+
+jobs:
+  history:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+
+      - name: Download the shadow results of recent CI runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUNS: ${{ inputs.runs || '200' }}
+        # One OS only: the three matrix jobs check the same commit, and counting each would count every failure thrice.
+        run: |
+          mkdir -p shadow
+          gh run list --workflow ci.yml --limit "$RUNS" --json databaseId,status --jq '.[] | select(.status == "completed") | .databaseId' > runs.txt
+          while read -r id; do
+            gh run download "$id" --name depwave-impact-ubuntu-latest --dir "shadow/$id" 2>/dev/null || echo "run $id: no shadow artifact (expired, or the job stopped before tests)"
+          done < runs.txt
+          find shadow -name depwave-impact.json -delete # the impact report travels in the same artifact
+          echo "$(find shadow -name depwave-shadow.json | wc -l) shadow results from $(wc -l < runs.txt) runs"
+
+      - name: depwave shadow history
+        run: |
+          node packages/cli/dist/bin.js shadow history --input shadow --format markdown >> "$GITHUB_STEP_SUMMARY"
+          node packages/cli/dist/bin.js shadow history --input shadow --format json > depwave-shadow-history.json
+          node packages/cli/dist/bin.js shadow history --input shadow
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: depwave-shadow-history
+          path: depwave-shadow-history.json

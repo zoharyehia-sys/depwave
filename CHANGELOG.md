@@ -5,6 +5,9 @@ CLI and the JSON output.
 
 ## Unreleased
 
+- **Action:** a `shadow-report` output, the path to the run's shadow result, so CI can upload it and add the runs up
+  with `depwave shadow history`. [docs/github-action.md](docs/github-action.md#shadow-history) has the two workflow
+  snippets, and this repository runs it weekly (`shadow-history.yml`).
 - **`depwave shadow history`:** adds up saved `depwave shadow --format json` outputs into observed recall, an exact
   confidence bound, how many more failures the evidence needs, and the average reduction. Misses are labeled flaky, test
   discovery or unexplained. `--check` exits with 3 until the evidence shows the target recall.

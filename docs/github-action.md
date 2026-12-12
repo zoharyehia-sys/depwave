@@ -138,6 +138,7 @@ a week.
 | `report` | Path to the full JSON report |
 | `shadow-verdict` | With `test-results`: `sound`, `missed` or `inconclusive` |
 | `shadow-missed` | With `test-results`: failing test files depwave didn't select |
+| `shadow-report` | With `test-results`: path to the shadow result JSON, to upload for [shadow history](#shadow-history) |
 
 Outputs are empty when the analysis failed. Check `steps.<id>.outcome` first, as the example does.
 
@@ -156,6 +157,59 @@ the PR comment, and when a failing test was missed the job fails, after the comm
 ```
 
 What the verdicts mean, and what they don't prove: [shadow mode](../README.md#shadow-mode).
+
+### Shadow history
+
+One run proves little. Save every run's shadow result, and add them up on a schedule with
+[`depwave shadow history`](../README.md#shadow-history). In the test workflow, give the action an `id` and upload its
+`shadow-report`:
+
+> [!NOTE]
+> Not released yet: the `shadow-report` output and `shadow history` are on `main` but not in the pinned commit below or
+> in `depwave@0.1.0-alpha.0`. Pin a later commit of the action, and use the next npm release.
+
+```yaml
+      - uses: zoharyehia-sys/depwave@4598168e2b3a91cb6386bc9e982d04fac702d7e3
+        id: depwave
+        if: ${{ !cancelled() }}
+        with:
+          test-results: test-results.json
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.depwave.outputs.shadow-report != '' }}
+        with:
+          name: depwave-shadow
+          path: ${{ steps.depwave.outputs.shadow-report }}
+```
+
+Then a scheduled workflow downloads the recent ones and writes the history to its job summary. It needs
+`actions: read`. Upload from one job per commit: a matrix that uploads one result per OS counts every failure once per OS.
+
+```yaml
+on:
+  schedule:
+    - cron: '41 5 * * 1'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  history:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the shadow results of recent runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh run list --workflow tests.yml --limit 200 --json databaseId,status --jq '.[] | select(.status == "completed") | .databaseId' |
+            while read -r id; do gh run download "$id" --name depwave-shadow --dir "shadow/$id" 2>/dev/null || true; done
+      - run: |
+          npx depwave@alpha shadow history --input shadow --format markdown >> "$GITHUB_STEP_SUMMARY"
+          npx depwave@alpha shadow history --input shadow --check # fails until the evidence backs selective runs
+```
+
+Artifacts expire after 90 days by default, so the history covers at most that window unless you keep the
+`depwave-shadow-history.json` it can write with `--format json`. This repository runs the same thing weekly:
+[`shadow-history.yml`](../.github/workflows/shadow-history.yml).
 
 ## Other CI systems
 

@@ -85,6 +85,11 @@ describe('action.yml', () => {
     expect(action).toContain('node "$GITHUB_ACTION_PATH/action/post-comment.mjs" "$REPORT_MD"');
   });
 
+  it('exposes the shadow result as a file, so runs can be saved and added up by `depwave shadow history`', () => {
+    expect(action).toContain('SHADOW_JSON="$RUNNER_TEMP/depwave-shadow.json"');
+    expect(action).toContain('echo "shadow-report=$SHADOW_JSON" >> "$GITHUB_OUTPUT"');
+  });
+
   it('calls it a full run only without a base input and outside a pull request', () => {
     expect(action).toContain('if [ -z "$INPUT_BASE" ] && [ -z "$BASE_REF" ]; then');
     expect(action).toContain('FULL_RUN="$FULL_RUN" node "$GITHUB_ACTION_PATH/action/plan-outputs.mjs" "$JSON" >> "$GITHUB_OUTPUT"');
