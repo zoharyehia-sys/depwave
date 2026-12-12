@@ -51,7 +51,11 @@ export function renderShadowText(result: ShadowResult, ctx: ShadowContext): stri
   if (result.missed.length > 0) lines.push(`  ${MISSED_HINT}`);
   if (result.partial && !result.runAll) lines.push(`  no result for: ${listPaths(result.notRun, MAX_LISTED)}`, `  ${NOT_RUN_HINT}`);
   if (result.partial && result.runAll) lines.push(`  ${SELECTED_NOT_RAN}: ${listPaths(result.notRun, MAX_LISTED)}`);
-  if (result.partial && result.unattributedFailures > 0) lines.push(`  ${plural(result.unattributedFailures, 'failure')} could not be traced to a test file`);
+  // The inconclusive headline already says it when that's the only gap; otherwise (a miss, missing results) say it here.
+  const headlineSaysIt = result.verdict === 'inconclusive' && !result.partial;
+  if (result.unattributedFailures > 0 && !result.runAll && !headlineSaysIt) {
+    lines.push(`  ${plural(result.unattributedFailures, 'failure')} could not be traced to a test file, so ${result.unattributedFailures === 1 ? 'it' : 'they'} could not be checked`);
+  }
   if (result.unrecognized.length > 0) lines.push(`  ⚠ ${plural(result.unrecognized.length, 'result file')} depwave does not see as tests: ${listPaths(result.unrecognized)}`);
   return `${lines.join('\n')}\n`;
 }

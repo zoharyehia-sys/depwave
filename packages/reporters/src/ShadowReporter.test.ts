@@ -48,6 +48,13 @@ describe('shadow reporters', () => {
     expect(md).toContain("> 5 test files depwave knows have no result, so this run can't confirm depwave would have caught a failure there");
   });
 
+  it('text: unattributed failures are mentioned next to a miss, not only in an inconclusive headline', () => {
+    const text = renderShadowText(result({ verdict: 'missed', failed: ['a.test.ts'], missed: ['a.test.ts'], unattributedFailures: 2 }), ctx);
+    expect(text).toContain('  2 failures could not be traced to a test file, so they could not be checked\n');
+    const headlineOnly = renderShadowText(result({ verdict: 'inconclusive', unattributedFailures: 1 }), ctx);
+    expect(headlineOnly.match(/could not be traced/g)).toHaveLength(1);
+  });
+
   it('markdown: unattributed failures and run-all are explained, not shown as a pass', () => {
     const inconclusive = renderShadowMarkdown(result({ verdict: 'inconclusive', unattributedFailures: 2 }), ctx);
     expect(inconclusive).toContain('#### 🕵️ Shadow check: 2 failures could not be traced to a test file ⚠️');
