@@ -3,6 +3,17 @@
 depwave follows [Semantic Versioning](https://semver.org). Until 1.0, a minor version can change selection rules, the
 CLI and the JSON output.
 
+## Unreleased
+
+- **`depwave shadow history`:** adds up saved `depwave shadow --format json` outputs into observed recall, an exact
+  confidence bound, how many more failures the evidence needs, and the average reduction. Misses are labeled flaky, test
+  discovery or unexplained. `--check` exits with 3 until the evidence shows the target recall.
+- **Fix:** `--head WORKTREE` no longer fails with `git hash-object … Unable to hash <dir>/` when the working tree holds
+  an untracked nested git repository. It's skipped, like a submodule.
+- **Fix:** `shadow` and `why` no longer treat a folder whose name starts with `..` (such as `..tests/`) as outside the
+  repository. A failure there used to count as untraceable.
+- **Fix:** the `shadow` text report mentions failures it couldn't trace to a file even when the run also had a miss.
+
 ## 0.1.0-alpha.0 (2026-11-18)
 
 The first npm release. It's an alpha: run it in

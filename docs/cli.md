@@ -10,6 +10,7 @@ Every command, option and exit code of the `depwave` CLI, plus configuration and
 | `depwave impact` | Lists the test files a diff impacts, grouped by package |
 | `depwave why <file>` | Shows the shortest dependency chain from a change to `<file>`, or says it isn't impacted |
 | `depwave shadow --results <file>` | Checks a full test run's failures against what depwave would have selected ([shadow mode](../README.md#shadow-mode)) |
+| `depwave shadow history --input <path>` | Adds up saved `depwave shadow --format json` outputs: observed recall, its confidence bound, and whether the evidence backs selective runs ([shadow history](../README.md#shadow-history)) |
 | `depwave cycles` | Lists import cycles: groups of files that import each other, each shown as its shortest loop |
 | `depwave graph` | Draws workspace packages, or the files of one package, as a Mermaid or Graphviz diagram |
 | `depwave cache stats` | Shows what the cache holds, and its size |
@@ -32,7 +33,11 @@ Every command, option and exit code of the `depwave` CLI, plus configuration and
 | `--include-type-only` | off | `cycles` | Count `import type` edges too. They're erased at runtime, so they can't cause load-order bugs |
 | `--level <l>` | `package` | `graph` | `package`: declared workspace dependencies. `file`: imports between files |
 | `--package <name>` | all | `graph` | With `--level file`, only this package's files. Imports that leave it point at the target package |
-| `--cwd <dir>` | current directory | all | Repository to analyze |
+| `--input <path>` | required | `shadow history` | A `depwave shadow --format json` output, or a folder searched recursively for them (other JSON there is skipped). Repeatable |
+| `--target <ratio>` | `0.999` | `shadow history` | Recall the evidence must show |
+| `--confidence <ratio>` | `0.95` | `shadow history` | Confidence for the recall lower bound |
+| `--check` | off | `shadow history` | Exit with 3 unless the verdict is `ready` |
+| `--cwd <dir>` | current directory | all | Repository to analyze (`shadow history`: where relative `--input` paths start) |
 | `--no-cache` | cache on | all but `cache` | Skips the `.depwave/` cache |
 
 `depwave why` accepts a path relative to the current directory, an absolute path, or a repo-relative path.
@@ -52,7 +57,7 @@ depwave graph --level file --package @acme/ui --format dot | dot -Tsvg > ui.svg
 |---|---|
 | `0` | Success. This includes `why` reporting that a file isn't impacted, and a `sound` or `inconclusive` shadow verdict |
 | `1` | Failure, with a one-line message on stderr: not a git repository, an unknown revision, an invalid manifest or config, an invalid option, a path `why` doesn't know, or a results file without tests |
-| `3` | `shadow`: a failing test file was not selected |
+| `3` | `shadow`: a failing test file was not selected. `shadow history --check`: the evidence doesn't show the target recall yet |
 | `4` | `cycles`: at least one import cycle exists, so CI can use it as a lint |
 
 ## JSON output
@@ -68,7 +73,7 @@ depwave graph --level file --package @acme/ui --format dot | dot -Tsvg > ui.svg
 `depwave why --format json` and `depwave shadow --format json` print the explanation and the shadow result, plus the
 revisions compared. The shadow result's `basis` says what its verdict rests on: `selectionTested` is false when
 everything was selected (nothing could be missed, so the run says nothing about the selection), and `complete` is false
-when some test files have no result or some failures name no file. `depwave cycles --format json` prints each cycle's sorted `files` and one `loop`, plus unresolved
+when some test files have no result or some failures name no file. `depwave shadow history --format json` prints `history` (the verdict, run counts, `observedFailures`, `caught`, `missed`, `recall`, `recallLowerBound`, `failuresNeeded`, `reduction` and `misses`, each with its `category`), plus the `sources` read and the JSON files `skipped`. `depwave cycles --format json` prints each cycle's sorted `files` and one `loop`, plus unresolved
 imports (a cycle through one can't be seen). `depwave graph --format json` prints `nodes` and `edges`. The JSON shapes
 aren't stable yet.
 
