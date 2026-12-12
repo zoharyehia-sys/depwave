@@ -57,6 +57,33 @@ describe('depwave CLI', () => {
     }
   });
 
+  it('shadow history: aggregates saved shadow outputs, and --check exits 3 until the evidence is enough', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'depwave-cli-history-'));
+    try {
+      const shadow = { verdict: 'sound', runAll: false, basis: { selectionTested: true, complete: true }, selected: 1, ran: 2, partial: false, totalTests: 4, notRun: [], failed: ['a.test.ts'], caught: ['a.test.ts'], missed: [], unrecognized: [], unattributedFailures: 0 };
+      writeFileSync(join(dir, 'one.json'), JSON.stringify({ base: 'b', head: 'h1', granularity: 'symbol', shadow }));
+      writeFileSync(join(dir, 'two.json'), JSON.stringify({ base: 'b', head: 'h2', granularity: 'symbol', shadow }));
+
+      const text = await run(['shadow', 'history', '--input', dir]);
+      expect(text.code).toBe(0);
+      expect(text.stdout).toMatch(/^depwave shadow history: no miss in 2 observed failures, not yet enough to show 99\.9% recall \?\n/);
+      expect(text.stdout).toContain('a selective run would have skipped 75% of test files on average');
+
+      expect((await run(['shadow', 'history', '--input', dir, '--check'])).code).toBe(EXIT_MISSED);
+      expect((await run(['shadow', 'history', '--input', dir, '--check', '--target', '0.5', '--confidence', '0.5'])).code).toBe(0);
+
+      const json = JSON.parse((await run(['shadow', 'history', '--input', dir, '--format', 'json'])).stdout);
+      expect(json.history).toMatchObject({ verdict: 'gathering', runs: 2, observedFailures: 2, recall: 1 });
+      expect(json.sources).toHaveLength(2);
+
+      const none = await run(['shadow', 'history']);
+      expect(none.code).toBe(EXIT_FAILURE);
+      expect(none.stderr).toContain('shadow history needs --input');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('explains a missing --results or results file in one line', async () => {
     const missingFlag = await run(['shadow']);
     expect(missingFlag.code).toBe(EXIT_FAILURE);
@@ -153,6 +180,16 @@ describe('repoRelative (depwave why target paths)', () => {
       expect(repoRelative('src/a.test.ts', join(root, 'packages', 'app'), root)).toBe('packages/app/src/a.test.ts');
       expect(repoRelative(join(root, 'packages', 'app', 'src', 'a.test.ts'), root, root)).toBe('packages/app/src/a.test.ts');
       expect(repoRelative('packages/app/src/a.test.ts', join(root, 'packages'), root)).toBe('packages/app/src/a.test.ts'); // not under cwd: repo-relative
+    } finally {
+      repo.dispose();
+    }
+  });
+
+  it('maps a file in a folder whose name starts with ".." (not a parent directory)', () => {
+    const { repo } = TempRepo.from(new Map([['..tests/a.test.ts', 'export {};\n']]));
+    try {
+      expect(repoRelative('a.test.ts', join(repo.dir, '..tests'), repo.dir)).toBe('..tests/a.test.ts');
+      expect(repoRelative(join(repo.dir, '..tests', 'a.test.ts'), repo.dir, repo.dir)).toBe('..tests/a.test.ts');
     } finally {
       repo.dispose();
     }

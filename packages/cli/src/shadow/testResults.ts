@@ -1,8 +1,9 @@
 import { existsSync, realpathSync } from 'node:fs';
-import { isAbsolute, relative, resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { toPosixPath, type ShadowRun, type TestFileOutcome } from '@depwave/core';
 import { SaxesParser } from 'saxes';
+import { isInsideRoot } from '../paths.js';
 
 /** A result before its path is mapped into the repo: exactly what the runner wrote. */
 export interface RawOutcome {
@@ -164,7 +165,7 @@ export function toShadowRun(results: readonly RawResults[], repoRoot: string, re
     for (const { file, status } of result.outcomes) {
       const absolute = resolve(resultsRoot, file.startsWith('file:') ? fileURLToPath(file) : file);
       // Real paths first; the plain spelling covers files that no longer exist (realpath can't resolve those).
-      const path = [relative(root, realpath(absolute)), relative(repoRoot, absolute)].find(inside);
+      const path = [relative(root, realpath(absolute)), relative(repoRoot, absolute)].find(isInsideRoot);
       if (path === undefined) {
         if (status === 'failed') unattributedFailures++;
         continue;
@@ -175,5 +176,4 @@ export function toShadowRun(results: readonly RawResults[], repoRoot: string, re
   return { outcomes, unattributedFailures };
 }
 
-const inside = (path: string): boolean => path !== '' && !path.startsWith('..') && !isAbsolute(path);
 const realpath = (path: string): string => (existsSync(path) ? realpathSync.native(path) : path);
