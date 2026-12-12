@@ -57,6 +57,33 @@ describe('depwave CLI', () => {
     }
   });
 
+  it('shadow history: aggregates saved shadow outputs, and --check exits 3 until the evidence is enough', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'depwave-cli-history-'));
+    try {
+      const shadow = { verdict: 'sound', runAll: false, basis: { selectionTested: true, complete: true }, selected: 1, ran: 2, partial: false, totalTests: 4, notRun: [], failed: ['a.test.ts'], caught: ['a.test.ts'], missed: [], unrecognized: [], unattributedFailures: 0 };
+      writeFileSync(join(dir, 'one.json'), JSON.stringify({ base: 'b', head: 'h1', granularity: 'symbol', shadow }));
+      writeFileSync(join(dir, 'two.json'), JSON.stringify({ base: 'b', head: 'h2', granularity: 'symbol', shadow }));
+
+      const text = await run(['shadow', 'history', '--input', dir]);
+      expect(text.code).toBe(0);
+      expect(text.stdout).toMatch(/^depwave shadow history: no miss in 2 observed failures, not yet enough to show 99\.9% recall \?\n/);
+      expect(text.stdout).toContain('a selective run would have skipped 75% of test files on average');
+
+      expect((await run(['shadow', 'history', '--input', dir, '--check'])).code).toBe(EXIT_MISSED);
+      expect((await run(['shadow', 'history', '--input', dir, '--check', '--target', '0.5', '--confidence', '0.5'])).code).toBe(0);
+
+      const json = JSON.parse((await run(['shadow', 'history', '--input', dir, '--format', 'json'])).stdout);
+      expect(json.history).toMatchObject({ verdict: 'gathering', runs: 2, observedFailures: 2, recall: 1 });
+      expect(json.sources).toHaveLength(2);
+
+      const none = await run(['shadow', 'history']);
+      expect(none.code).toBe(EXIT_FAILURE);
+      expect(none.stderr).toContain('shadow history needs --input');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('explains a missing --results or results file in one line', async () => {
     const missingFlag = await run(['shadow']);
     expect(missingFlag.code).toBe(EXIT_FAILURE);
@@ -158,6 +185,16 @@ describe('repoRelative (depwave why target paths)', () => {
     }
   });
 
+  it('maps a file in a folder whose name starts with ".." (not a parent directory)', () => {
+    const { repo } = TempRepo.from(new Map([['..tests/a.test.ts', 'export {};\n']]));
+    try {
+      expect(repoRelative('a.test.ts', join(repo.dir, '..tests'), repo.dir)).toBe('..tests/a.test.ts');
+      expect(repoRelative(join(repo.dir, '..tests', 'a.test.ts'), repo.dir, repo.dir)).toBe('..tests/a.test.ts');
+    } finally {
+      repo.dispose();
+    }
+  });
+
   it('works when the cwd and the repo root are different spellings of one folder (junction / 8.3 short name)', () => {
     // Regression: Windows CI runners spell temp dirs as C:\Users\RUNNER~1\…, while git reports the long form.
     const { repo } = TempRepo.from(new Map([['src/a.test.ts', 'export {};\n']]));
@@ -245,6 +282,49 @@ describe('depwave shadow', () => {
       const md = await run([...args, '--results', results(repo.dir, ['src/b.test.ts'], []), '--format', 'markdown']);
       expect(md.stdout).toContain('#### 🕵️ Shadow check: 1 failing test file NOT selected ❌');
       expect(md.stdout).toContain('> - `src/b.test.ts`');
+    } finally {
+      repo.dispose();
+    }
+  });
+
+  it('diagnoses each miss: symbol narrowing, an unresolved import on the way, or no path at all', async () => {
+    const { repo, commit: base } = TempRepo.from(
+      new Map([
+        ['package.json', '{ "name": "demo" }\n'],
+        ['src/util.ts', 'export const a = () => 1;\nexport const b = () => 2;\n'],
+        ['src/narrow.test.ts', "import { a } from './util';\nconsole.log(a());\n"],
+        ['src/loader.ts', "import schema from './gen/schema';\nexport const load = () => schema;\n"],
+        ['src/unres.test.ts', "import { load } from './loader';\nconsole.log(load());\n"],
+        ['src/c.ts', 'export const c = 1;\n'],
+        ['src/c.test.ts', "import { c } from './c';\nconsole.log(c);\n"],
+        ['src/alone.test.ts', 'console.log(1);\n'],
+      ]),
+    );
+    try {
+      repo.write('src/util.ts', 'export const a = () => 1;\nexport const b = () => 3;\n');
+      repo.write('src/c.ts', 'export const c = 2;\n');
+      const head = repo.commit('change b and c');
+      const failing = ['src/narrow.test.ts', 'src/unres.test.ts', 'src/c.test.ts', 'src/alone.test.ts'];
+      const args = ['shadow', '--cwd', repo.dir, '--base', base, '--head', head, '--no-cache', '--results', results(repo.dir, failing, [])];
+
+      const json = await run([...args, '--format', 'json']);
+      expect(json.code).toBe(EXIT_MISSED);
+      const { shadow } = JSON.parse(json.stdout);
+      expect(shadow.caught).toEqual(['src/c.test.ts']);
+      expect(shadow.diagnoses).toEqual([
+        { path: 'src/alone.test.ts', kind: 'no-path', reaches: 1, reachesChanged: [], unresolved: [] },
+        { path: 'src/narrow.test.ts', kind: 'narrowed', reaches: 2, reachesChanged: ['src/util.ts'], unresolved: [] },
+        { path: 'src/unres.test.ts', kind: 'unresolved', reaches: 2, reachesChanged: [], unresolved: [{ from: 'src/loader.ts', specifier: './gen/schema', reason: 'not-found' }] },
+      ]);
+
+      const text = (await run(args)).stdout;
+      expect(text).toContain('  missed: src/narrow.test.ts\n    it depends on changed src/util.ts as a whole file, but not on what changed in it, so symbol-level analysis ruled it out');
+      expect(text).toContain("  missed: src/unres.test.ts\n    an import on its path didn't resolve, so depwave couldn't follow it: src/loader.ts → './gen/schema' (not-found)");
+      expect(text).toContain('  missed: src/alone.test.ts\n    none of the 1 file it depends on (itself included) changed');
+
+      // The hint holds: whole-file analysis catches the narrowed one.
+      const file = JSON.parse((await run([...args, '--format', 'json', '--granularity', 'file'])).stdout);
+      expect(file.shadow.caught).toContain('src/narrow.test.ts');
     } finally {
       repo.dispose();
     }

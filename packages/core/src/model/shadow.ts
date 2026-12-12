@@ -1,3 +1,25 @@
+import type { UnresolvedImport } from './impact.js';
+
+/**
+ * Where to look for the cause of a miss, from the head graph. In order of precedence:
+ * unrecognized: depwave doesn't see the file as a test, so it could never be selected.
+ * narrowed: the test depends on a changed file as a whole, but symbol-level analysis ruled it out: nothing it uses
+ *   changed. Often right (a barrel re-exports the changed file): the failure is then flaky. Otherwise a missed link.
+ * unresolved: an import on the way from the test could not be resolved: an edge depwave couldn't follow.
+ * no-path: nothing the test imports changed, and every import resolved. A flaky test, or a dependency no import shows
+ *   (a file read at runtime, an environment variable, a network call).
+ */
+export interface MissDiagnosis {
+  path: string;
+  kind: 'unrecognized' | 'narrowed' | 'unresolved' | 'no-path';
+  /** Files the test depends on, itself included, through whole-file runtime dependencies. */
+  reaches: number;
+  /** Changed files among them, sorted. */
+  reachesChanged: string[];
+  /** Unresolved imports in those files. */
+  unresolved: UnresolvedImport[];
+}
+
 /** One test file's result from a real test run (Vitest/Jest JSON, JUnit XML), mapped to a repo-relative path. */
 export interface TestFileOutcome {
   path: string;
@@ -52,4 +74,6 @@ export interface ShadowResult {
   /** Files in the results that depwave does not classify as test files: a test-discovery gap. */
   unrecognized: string[];
   unattributedFailures: number;
+  /** One per missed file, in `missed` order: where to look for the cause. Absent when nothing was missed. */
+  diagnoses?: MissDiagnosis[];
 }

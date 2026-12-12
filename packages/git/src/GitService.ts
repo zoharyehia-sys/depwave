@@ -162,8 +162,11 @@ export class GitService implements GitPort {
     return blobs;
   }
 
+  /** Untracked files. A nested git repository shows up as one `dir/` entry: not a file, and skipped like a submodule. */
   private untracked(): Promise<string[]> {
-    return this.git(['ls-files', '--others', '--exclude-standard', '-z']).then(parsePathList);
+    return this.git(['ls-files', '--others', '--exclude-standard', '-z']).then((out) =>
+      parsePathList(out).filter((path) => !path.endsWith('/')),
+    );
   }
 
   private async git(args: string[], input?: string): Promise<string> {

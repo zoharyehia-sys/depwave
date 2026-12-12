@@ -200,6 +200,20 @@ describe('toShadowRun', () => {
     }
   });
 
+  it('keeps a result from a folder whose name starts with ".." inside the repo', () => {
+    const { repo } = TempRepo.from(new Map([['..tests/a.test.ts', 'export {};\n']]));
+    try {
+      const run = toShadowRun(
+        [{ outcomes: [{ file: join(repo.dir, '..tests', 'a.test.ts'), status: 'failed' }], unattributedFailures: 0 }],
+        repo.dir,
+        repo.dir,
+      );
+      expect(run).toEqual({ outcomes: [{ path: '..tests/a.test.ts', status: 'failed' }], unattributedFailures: 0 });
+    } finally {
+      repo.dispose();
+    }
+  });
+
   it('maps paths written through a different spelling of the repo folder (junction / 8.3 short name)', () => {
     const { repo } = TempRepo.from(new Map([['src/a.test.ts', 'export {};\n']]));
     const alias = mkdtempSync(join(tmpdir(), 'depwave-alias-'));

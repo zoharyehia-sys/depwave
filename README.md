@@ -91,6 +91,7 @@ its cache in `.depwave/`, which contains its own `.gitignore`.
 | `depwave impact` | Lists the test files a diff can reach, grouped by package. `--format json` for scripts, `markdown` for PR comments |
 | `depwave why <file>` | Shows the chain from a change to a test, or says why the test isn't impacted |
 | `depwave shadow --results <file>` | Checks a full test run's failures against what depwave would have selected |
+| `depwave shadow history --input <dir>` | Adds up many shadow runs: recall, its confidence bound, and whether selective runs are backed by the evidence |
 | `depwave cycles` | Lists import cycles, and exits with 4 when there are any, so CI can use it as a lint |
 | `depwave graph` | Draws workspace packages, or the files of one package, as Mermaid or Graphviz |
 | `depwave cache stats`, `depwave cache clear` | Inspect or empty the analysis cache in `.depwave/` |
@@ -220,6 +221,7 @@ $ depwave shadow --base main --results results.json
 depwave shadow 2f61664a3bd4...d0d3fed2d141: 1 failing test file NOT selected ✘
   a selective run would have run 3 of 6 test files (50% skipped)
   missed: packages/app/src/profile.test.ts
+    it depends on changed packages/utils/src/money.ts as a whole file, but not on what changed in it, so symbol-level analysis ruled it out: if the failure comes from that change, symbol analysis missed a link (check `depwave why <test> --granularity file`, and please report it); otherwise the test is flaky
   Each one is either a flaky test or a dependency depwave did not see. Run `depwave why <test>` to check, and please report the second kind.
 ```
 
@@ -236,6 +238,11 @@ depwave shadow 2f61664a3bd4...d0d3fed2d141: 1 failing test file NOT selected ✘
 > how much a selective run would have saved. Confidence comes from many runs where tests actually failed and were all
 > selected.
 
+- **Every miss comes with a diagnosis** from the dependency graph at head. It names the changed file the test depends
+  on as a whole when symbol-level analysis ruled it out (here `profile.test.ts` reaches `money.ts` only through the
+  `@acme/utils` barrel, so the failure is unrelated to the change), or the imports on its path that didn't resolve, or
+  says the test depends on nothing that changed: a flaky test, or a file read at runtime, an environment variable or a
+  network call. In JSON, it's `shadow.diagnoses`.
 - Everything selected isn't the same as everything ran. When a global trigger selects every test, the report says so,
   lists test files that have no result, and calls failures `failed`, not `caught`. In JSON, `shadow.basis` keeps the
   two apart: `selectionTested` and `complete`.
@@ -247,12 +254,38 @@ depwave shadow 2f61664a3bd4...d0d3fed2d141: 1 failing test file NOT selected ✘
   a real miss: a test importing `post-comment.mjs` was linked to the `.d.mts` type stub next to it, instead of the
   JavaScript that runs. The resolver now follows a declaration file to its runtime sibling.
 
+### Shadow history
+
+One run says little. `depwave shadow history` adds up the `depwave-shadow.json` files your CI saved (each build's
+`depwave shadow --format json`), and says whether they add up to enough evidence to switch to selective runs:
+
+```console
+$ depwave shadow history --input shadow/
+depwave shadow history: no miss in 412 observed failures, not yet enough to show 99.9% recall ?
+  38 runs: 30 tested the selection, 8 selected everything
+  recall: 100% observed (412 of 412 caught); at least 99.2% at 95% confidence
+  a selective run would have skipped 74% of test files on average
+  Keep running every test: 2583 more observed failures with no miss would show 99.9% recall at 95% confidence (2995 in all).
+```
+
+- **Only runs that tested the selection count.** A run where a global trigger selected everything can't miss, so
+  counting it would inflate recall.
+- **Recall comes with a sample size.** 100% of three failures is weak evidence. The bound is the exact
+  (Clopper-Pearson) one-sided lower bound, and the verdict is `ready` only when it reaches `--target` (default 99.9%) at
+  `--confidence` (default 95%): about 3,000 observed failures with no miss.
+- **Every miss is labeled.** `flaky` when another run of the same commit had a non-failing result for the file,
+  `test-discovery` when depwave doesn't see the file as a test, then from the run's diagnosis `unresolved-import` or
+  `symbol-narrowing`, otherwise `unexplained`: a dependency no import shows, until `depwave why` shows otherwise. Any miss makes the verdict `missed`, whatever its label.
+- **`--check` gates the switch:** it exits with 3 unless the verdict is `ready`. Folders are searched recursively, so a
+  download of every build's artifact works as is. A byte-identical repeat of a record is counted once.
+
 ### Rolling it out
 
 1. **Observe.** Add depwave to your existing full test job with
    [`test-results`](docs/github-action.md#shadow-mode). Nothing about what runs changes.
 2. **Investigate every `missed`** with `depwave why`. A dependency depwave didn't see is a bug worth reporting.
-3. **Switch pull requests to selective runs** only after a stretch of builds with real failures, all of them selected.
+3. **Switch pull requests to selective runs** only after a stretch of builds with real failures, all of them selected:
+   `depwave shadow history --check` says when the evidence is enough.
 4. **Keep a full run** after merge to `main`, or nightly, to catch whatever a selective run skips.
 
 ## Results on real repositories

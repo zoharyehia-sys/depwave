@@ -74,6 +74,8 @@ export interface ImpactResult {
   stats: RunStats;
   /** Base ∪ head graph the impact walk ran on: what `depwave why` reads edges from. */
   graph: GraphView;
+  /** The head revision's graph alone, with forward edges: what shadow mode diagnoses a miss from. */
+  headGraph: DependencyGraph;
   /** Every test file at head, sorted: what a full run should report on (shadow mode checks completeness against it). */
   testFiles: string[];
 }
@@ -150,6 +152,7 @@ export class AnalysisPipeline {
       plan,
       stats: this.stats,
       graph,
+      headGraph: after.graph,
       testFiles,
     };
   }
