@@ -238,6 +238,10 @@ depwave shadow 2f61664a3bd4...d0d3fed2d141: 1 failing test file NOT selected ✘
 > how much a selective run would have saved. Confidence comes from many runs where tests actually failed and were all
 > selected.
 
+- **Savings in test time, not just files.** When the results have durations (Vitest and Jest JSON, JUnit `time`), the
+  savings line adds the test time a selective run would have spent: `…(40% skipped), and 46s of 50s of test time (8%
+  saved)`. On depwave's own repository that's the gap between the two: the slow integration tests are the ones a
+  change usually reaches. It's time summed per test file, not wall-clock time, since runners run files in parallel.
 - **Every miss comes with a diagnosis** from the dependency graph at head. It names the changed file the test depends
   on as a whole when symbol-level analysis ruled it out (here `profile.test.ts` reaches `money.ts` only through the
   `@acme/utils` barrel, so the failure is unrelated to the change), or the imports on its path that didn't resolve, or

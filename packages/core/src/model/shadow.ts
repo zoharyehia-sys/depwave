@@ -24,6 +24,23 @@ export interface MissDiagnosis {
 export interface TestFileOutcome {
   path: string;
   status: 'passed' | 'failed' | 'skipped';
+  /** Time the runner spent on it, in milliseconds, when the results say. Repeats of a file add up. */
+  durationMs?: number;
+}
+
+/**
+ * Test time, from the durations in the results, over the test files depwave knows that have one. Summed per file, so
+ * it's time spent testing, not wall-clock time: runners run files in parallel.
+ */
+export interface ShadowTime {
+  /** All of it, in milliseconds. */
+  totalMs: number;
+  /** The part spent on test files depwave selected. */
+  selectedMs: number;
+  /** Test files with a duration. */
+  files: number;
+  /** Test files with a result but no duration: their time is in neither sum. */
+  unmeasured: number;
 }
 
 export interface ShadowRun {
@@ -76,4 +93,6 @@ export interface ShadowResult {
   unattributedFailures: number;
   /** One per missed file, in `missed` order: where to look for the cause. Absent when nothing was missed. */
   diagnoses?: MissDiagnosis[];
+  /** Test time a selective run would have spent, against the full run. Absent when no result has a duration. */
+  time?: ShadowTime;
 }

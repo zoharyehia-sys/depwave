@@ -1,6 +1,6 @@
 import type { ShadowResult } from '@depwave/core';
 import { describe, expect, it } from 'vitest';
-import { describeMiss, renderShadowMarkdown, renderShadowText } from './ShadowReporter.js';
+import { describeMiss, formatDuration, renderShadowMarkdown, renderShadowText } from './ShadowReporter.js';
 
 const ctx = { base: '0123456789abcdef0123456789abcdef01234567', head: 'HEAD' };
 const result = (overrides: Partial<ShadowResult>): ShadowResult => ({
@@ -46,6 +46,20 @@ describe('shadow reporters', () => {
     const md = renderShadowMarkdown(partial, ctx);
     expect(md).toContain('#### 🕵️ Shadow check: no miss seen, but 5 of 6 test files have no result ⚠️');
     expect(md).toContain("> 5 test files depwave knows have no result, so this run can't confirm depwave would have caught a failure there");
+  });
+
+  it('formats durations for comparing at a glance, never rounding some time down to zero', () => {
+    expect([0, 1, 49, 420, 999, 1000, 12_400, 59_600, 65_000, 3_599_000, 7_380_000].map(formatDuration)).toEqual([
+      '0s', '0.1s', '0.1s', '0.4s', '1s', '1s', '12s', '1m 0s', '1m 5s', '59m 59s', '2h 3m',
+    ]);
+  });
+
+  it('adds the test time a selective run would have spent, when the results had durations', () => {
+    const timed = renderShadowText(result({ time: { totalMs: 250_000, selectedMs: 12_000, files: 40, unmeasured: 0 } }), ctx);
+    expect(timed).toContain('  a selective run would have run 3 of 40 test files (93% skipped), and 12s of 4m 10s of test time (95% saved)\n');
+    const partly = renderShadowText(result({ time: { totalMs: 1000, selectedMs: 500, files: 39, unmeasured: 1 } }), ctx);
+    expect(partly).toContain('and 0.5s of 1s of test time (50% saved; 1 file without a duration)');
+    expect(renderShadowMarkdown(result({ time: { totalMs: 60_000, selectedMs: 6_000, files: 40, unmeasured: 0 } }), ctx)).toContain('and 6s of 1m 0s of test time (90% saved)');
   });
 
   it('describes each kind of miss diagnosis, capping the unresolved imports listed', () => {

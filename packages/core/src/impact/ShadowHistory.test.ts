@@ -112,6 +112,15 @@ describe('aggregateShadow', () => {
     expect(history).toMatchObject({ selectionTested: 1, incomplete: 1, caught: 1 });
   });
 
+  it('test time saved: all timed runs together (long runs weigh more), and only runs that tested the selection', () => {
+    const timed = (totalMs: number, selectedMs: number) => record(result({ time: { totalMs, selectedMs, files: 10, unmeasured: 0 } }));
+    const runAll = record(result({ runAll: true, basis: { selectionTested: false, complete: true }, time: { totalMs: 1e9, selectedMs: 1e9, files: 10, unmeasured: 0 } }));
+    const history = aggregateShadow([timed(1000, 100), timed(9000, 4500), record(result()), runAll]);
+    expect(history).toMatchObject({ timedRuns: 2, selectionTested: 3 });
+    expect(history.timeReduction).toBeCloseTo(1 - 4600 / 10000);
+    expect(aggregateShadow([record(result())])).toMatchObject({ timeReduction: null, timedRuns: 0 });
+  });
+
   it('rejects a target or confidence outside (0, 1)', () => {
     expect(() => aggregateShadow([], { target: 1 })).toThrow(/target/);
     expect(() => aggregateShadow([], { confidence: 0 })).toThrow(/confidence/);

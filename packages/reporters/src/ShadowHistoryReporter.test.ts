@@ -18,6 +18,8 @@ const history = (overrides: Partial<ShadowHistory> = {}): ShadowHistory => ({
   recallLowerBound: 0.99275,
   failuresNeeded: 2995,
   reduction: 0.74,
+  timeReduction: null,
+  timedRuns: 0,
   misses: [],
   ...overrides,
 });
@@ -76,6 +78,15 @@ describe('shadow history reporters', () => {
     expect(md).toContain('#### 🕵️ Shadow history: 3 misses (2 test files) in 412 observed failures ❌');
     expect(md).toContain('| Observed failures | 412 (409 caught, 3 missed) |');
     expect(md).toContain('> - `a.test.ts`: 2 runs, unexplained; at 0123456789ab, feature');
+  });
+
+  it('test time saved: over every tested run, or says how many had durations', () => {
+    const all = renderShadowHistoryText(history({ timeReduction: 0.8123, timedRuns: 30 }));
+    expect(all).toContain('  a selective run would have skipped 74% of test files on average\n  and saved 81% of test time (over 30 runs)\n');
+    expect(renderShadowHistoryText(history({ timeReduction: 0.5, timedRuns: 12 }))).toContain('and saved 50% of test time (over the 12 of 30 runs whose results had durations)');
+    expect(renderShadowHistoryMarkdown(history({ timeReduction: 0.5, timedRuns: 30 }))).toContain('| Test time saved | 50% (over 30 runs) |');
+    expect(all).not.toBe(renderShadowHistoryText(history()));
+    expect(renderShadowHistoryText(history())).not.toContain('test time');
   });
 
   it('ready: says the evidence backs selective runs', () => {

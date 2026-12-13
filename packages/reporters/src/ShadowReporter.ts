@@ -10,12 +10,34 @@ const MAX_LISTED = 10;
 const short = (rev: string) => (/^[0-9a-f]{40}$/.test(rev) ? rev.slice(0, 12) : rev);
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-/** What a selective run would have saved: "would have run 3 of 41 test files (93% skipped)". */
+/**
+ * "1m 5s", "12s", "0.4s", "2h 3m": test time at a glance. Rounded to what a person compares, never to zero when
+ * there was some.
+ */
+export function formatDuration(ms: number): string {
+  if (ms < 1000) return ms === 0 ? '0s' : `${Math.max(0.1, Math.round(ms / 100) / 10)}s`;
+  const seconds = Math.round(ms / 1000);
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ${seconds % 60}s`;
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
+
+/** ", and 12s of 4m 10s of test time (95% saved)": only when the results had durations. */
+function timeSaved(result: ShadowResult): string {
+  const time = result.time;
+  if (!time || time.totalMs <= 0) return '';
+  const saved = Math.max(0, Math.round((1 - time.selectedMs / time.totalMs) * 100));
+  const untimed = time.unmeasured > 0 ? `; ${plural(time.unmeasured, 'file')} without a duration` : '';
+  return `, and ${formatDuration(time.selectedMs)} of ${formatDuration(time.totalMs)} of test time (${saved}% saved${untimed})`;
+}
+
+/** What a selective run would have saved: "would have run 3 of 41 test files (93% skipped), and 12s of 4m 10s …". */
 function savings(result: ShadowResult): string {
   if (result.runAll) return "a global trigger selected every test, so this run doesn't test depwave's selection";
   const total = result.totalTests;
   const skipped = total > 0 ? ` (${Math.max(0, Math.round((1 - result.selected / total) * 100))}% skipped)` : '';
-  return `a selective run would have run ${result.selected} of ${plural(total, 'test file')}${skipped}`;
+  return `a selective run would have run ${result.selected} of ${plural(total, 'test file')}${skipped}${timeSaved(result)}`;
 }
 
 function headline(result: ShadowResult): string {

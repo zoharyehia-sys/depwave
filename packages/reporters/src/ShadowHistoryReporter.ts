@@ -86,6 +86,7 @@ export function renderShadowHistoryText(h: ShadowHistory): string {
   const recall = recallLine(h);
   if (recall) lines.push(`  ${recall}`);
   if (h.reduction !== null) lines.push(`  a selective run would have skipped ${Math.round(h.reduction * 100)}% of test files on average`);
+  if (h.timeReduction !== null) lines.push(`  and saved ${Math.round(h.timeReduction * 100)}% of test time (${timeBasis(h)})`);
   for (const miss of h.misses.slice(0, MAX_LISTED)) lines.push(`  missed: ${miss.path} (${missDetail(miss)})`);
   if (h.misses.length > MAX_LISTED) lines.push(`  … and ${h.misses.length - MAX_LISTED} more missed test files`);
   for (const category of categories(h)) lines.push(`  ${ADVICE[category]}`);
@@ -102,6 +103,7 @@ export function renderShadowHistoryMarkdown(h: ShadowHistory): string {
     lines.push(`| Recall | ${floorPercent(h.recall)} observed, at least ${floorPercent(h.recallLowerBound)} at ${floorPercent(h.confidence)} confidence |`);
   }
   if (h.reduction !== null) lines.push(`| Average reduction | ${Math.round(h.reduction * 100)}% of test files skipped |`);
+  if (h.timeReduction !== null) lines.push(`| Test time saved | ${Math.round(h.timeReduction * 100)}% (${timeBasis(h)}) |`);
   lines.push('');
   if (h.misses.length > 0) {
     lines.push('> [!CAUTION]', '> Failing test files depwave did not select:');
@@ -113,6 +115,11 @@ export function renderShadowHistoryMarkdown(h: ShadowHistory): string {
   }
   lines.push(nextStep(h), '');
   return lines.join('\n');
+}
+
+/** "over 12 of 30 runs: the ones whose results had durations" */
+function timeBasis(h: ShadowHistory): string {
+  return h.timedRuns === h.selectionTested ? `over ${plural(h.timedRuns, 'run')}` : `over the ${h.timedRuns} of ${h.selectionTested} runs whose results had durations`;
 }
 
 function categories(h: ShadowHistory): MissCategory[] {

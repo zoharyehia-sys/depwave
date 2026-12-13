@@ -66,4 +66,20 @@ describe('compareShadow', () => {
     expect(result.unrecognized).toEqual(['e2e/y.ts', 'spec/x.spec.js']);
     expect(result.missed).toEqual(['spec/x.spec.js']);
   });
+
+  it('sums test time per known test file, and the part a selective run would have spent', () => {
+    const result = compareShadow(
+      plan(['a.test.ts']),
+      run([
+        { path: 'a.test.ts', status: 'passed', durationMs: 100 },
+        { path: 'a.test.ts', status: 'failed', durationMs: 50 }, // a retry: time spent too
+        { path: 'b.test.ts', status: 'passed', durationMs: 850 },
+        { path: 'c.test.ts', status: 'passed' }, // no duration: in neither sum
+        { path: 'e2e/x.ts', status: 'passed', durationMs: 9000 }, // not a test file to depwave: not its time to save
+      ]),
+      tests('a.test.ts', 'b.test.ts', 'c.test.ts'),
+    );
+    expect(result.time).toEqual({ totalMs: 1000, selectedMs: 150, files: 2, unmeasured: 1 });
+    expect(compareShadow(plan([]), run(passed('a.test.ts')), tests('a.test.ts')).time).toBeUndefined();
+  });
 });
