@@ -2,7 +2,7 @@ import { aggregateShadow } from '@depwave/core';
 import { renderShadowHistoryMarkdown, renderShadowHistoryText } from '@depwave/reporters';
 import { Command, Option } from 'clipanion';
 import * as t from 'typanion';
-import { loadShadowRecords } from '../shadow/history.js';
+import { loadShadowRecords, type SkippedFile } from '../shadow/history.js';
 import { EXIT_MISSED } from './ShadowCommand.js';
 import { EXIT_FAILURE } from './ImpactCommand.js';
 
@@ -32,11 +32,11 @@ export class ShadowHistoryCommand extends Command {
       if (inputs.length === 0) throw new Error('shadow history needs --input <file|dir>: `depwave shadow --format json` outputs');
       const { records, skipped } = loadShadowRecords(inputs, this.cwd ?? process.cwd());
       if (records.length === 0) {
-        throw new Error(`no shadow results found in ${inputs.join(', ')}${skipped.length > 0 ? ` (skipped ${skipped.length} other JSON ${skipped.length === 1 ? 'file' : 'files'})` : ''}`);
+        throw new Error(`no shadow results found in ${inputs.join(', ')}${skipped.length > 0 ? ` (${describeSkipped(skipped)})` : ''}`);
       }
       const history = aggregateShadow(records, { target: this.target ?? 0.999, confidence: this.confidence ?? 0.95 });
       const output = {
-        text: () => renderShadowHistoryText(history) + (skipped.length > 0 ? `  (skipped ${skipped.length === 1 ? '1 JSON file that isn\'t a shadow result' : `${skipped.length} JSON files that aren't shadow results`})\n` : ''),
+        text: () => renderShadowHistoryText(history) + (skipped.length > 0 ? `  (${describeSkipped(skipped)})\n` : ''),
         markdown: () => renderShadowHistoryMarkdown(history),
         json: () => `${JSON.stringify({ history, sources: records.map((r) => r.source), skipped }, null, 2)}\n`,
       };
@@ -47,4 +47,14 @@ export class ShadowHistoryCommand extends Command {
       return EXIT_FAILURE;
     }
   }
+}
+
+/** "skipped 1 empty file (a failed `depwave shadow` run?) and 2 JSON files that aren't shadow results" */
+export function describeSkipped(skipped: readonly SkippedFile[]): string {
+  const empty = skipped.filter((f) => f.reason === 'empty').length;
+  const other = skipped.length - empty;
+  const parts: string[] = [];
+  if (empty > 0) parts.push(`${empty} empty ${empty === 1 ? 'file' : 'files'} (a \`depwave shadow\` run that failed?)`);
+  if (other > 0) parts.push(`${other} JSON ${other === 1 ? "file that isn't a shadow result" : "files that aren't shadow results"}`);
+  return `skipped ${parts.join(' and ')}`;
 }

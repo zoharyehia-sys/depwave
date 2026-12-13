@@ -5,6 +5,10 @@ CLI and the JSON output.
 
 ## Unreleased
 
+- **`shadow history` reads records from older depwave versions** instead of skipping them: without `partial` a run counts
+  as incomplete, and without `totalTests` it's left out of the reduction. On this repository's CI that's 19 records
+  from the first shadow releases. Empty files (CI saving the output of a failed `depwave shadow`) are reported apart
+  from unrelated JSON.
 - **Action:** a `shadow-report` output, the path to the run's shadow result, so CI can upload it and add the runs up
   with `depwave shadow history`. [docs/github-action.md](docs/github-action.md#shadow-history) has the two workflow
   snippets, and this repository runs it weekly (`shadow-history.yml`).

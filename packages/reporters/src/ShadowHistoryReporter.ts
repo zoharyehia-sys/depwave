@@ -89,7 +89,7 @@ export function renderShadowHistoryText(h: ShadowHistory): string {
   for (const miss of h.misses.slice(0, MAX_LISTED)) lines.push(`  missed: ${miss.path} (${missDetail(miss)})`);
   if (h.misses.length > MAX_LISTED) lines.push(`  … and ${h.misses.length - MAX_LISTED} more missed test files`);
   for (const category of categories(h)) lines.push(`  ${ADVICE[category]}`);
-  if (h.incomplete > 0) lines.push(`  Incomplete runs had test files with no result: a failure there went unobserved, so it is in neither count.`);
+  if (h.incomplete > 0) lines.push(`  Incomplete runs had test files with no result (or come from an older depwave that didn't record it): a failure there may have gone unobserved, so it is in neither count.`);
   lines.push(`  ${nextStep(h)}`);
   return `${lines.join('\n')}\n`;
 }

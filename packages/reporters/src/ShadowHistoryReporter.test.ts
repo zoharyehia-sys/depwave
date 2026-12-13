@@ -48,7 +48,7 @@ describe('shadow history reporters', () => {
     expect(text).toContain('nothing is known about recall yet ?');
     expect(text).not.toContain('recall:');
     expect(text).toContain('2 of the tested were incomplete');
-    expect(text).toContain('a failure there went unobserved');
+    expect(text).toContain('a failure there may have gone unobserved');
     expect(text).toContain('takes 2995 observed failures with no miss');
   });
 

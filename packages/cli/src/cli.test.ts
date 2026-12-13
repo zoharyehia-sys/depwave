@@ -76,6 +76,12 @@ describe('depwave CLI', () => {
       expect(json.history).toMatchObject({ verdict: 'gathering', runs: 2, observedFailures: 2, recall: 1 });
       expect(json.sources).toHaveLength(2);
 
+      writeFileSync(join(dir, 'empty.json'), '');
+      writeFileSync(join(dir, 'package.json'), '{"name":"x"}');
+      expect((await run(['shadow', 'history', '--input', dir])).stdout).toContain(
+        "  (skipped 1 empty file (a `depwave shadow` run that failed?) and 1 JSON file that isn't a shadow result)\n",
+      );
+
       const none = await run(['shadow', 'history']);
       expect(none.code).toBe(EXIT_FAILURE);
       expect(none.stderr).toContain('shadow history needs --input');
