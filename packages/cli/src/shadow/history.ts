@@ -2,10 +2,16 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { toPosixPath, type ShadowRecord, type ShadowResult } from '@depwave/core';
 
+export interface SkippedFile {
+  path: string;
+  /** empty: a 0-byte file, typically CI saving the output of a `depwave shadow` that failed. other: any other JSON. */
+  reason: 'empty' | 'other';
+}
+
 export interface LoadedRecords {
   records: ShadowRecord[];
   /** JSON files found in a folder that aren't `depwave shadow --format json` output. */
-  skipped: string[];
+  skipped: SkippedFile[];
 }
 
 const SKIP_DIRS = new Set(['node_modules', '.git', '.depwave']);
@@ -16,7 +22,7 @@ const SKIP_DIRS = new Set(['node_modules', '.git', '.depwave']);
  */
 export function loadShadowRecords(inputs: readonly string[], cwd: string): LoadedRecords {
   const records: ShadowRecord[] = [];
-  const skipped: string[] = [];
+  const skipped: SkippedFile[] = [];
   for (const input of inputs) {
     const path = resolve(cwd, input);
     let isDir: boolean;
@@ -33,8 +39,9 @@ export function loadShadowRecords(inputs: readonly string[], cwd: string): Loade
     }
     for (const file of jsonFiles(path)) {
       const name = toPosixPath(relative(cwd, file)) || file;
-      const record = parseShadowRecord(readFileSync(file, 'utf8'), name);
-      if (typeof record === 'string') skipped.push(name);
+      const content = readFileSync(file, 'utf8');
+      const record = parseShadowRecord(content, name);
+      if (typeof record === 'string') skipped.push({ path: name, reason: content.trim() === '' ? 'empty' : 'other' });
       else records.push(record);
     }
   }
@@ -56,10 +63,17 @@ function jsonFiles(dir: string): string[] {
 
 const DIAGNOSIS_KINDS = new Set<string>(['unrecognized', 'narrowed', 'unresolved', 'no-path']);
 const VERDICTS = new Set<string>(['sound', 'missed', 'inconclusive']);
-const STRING_LISTS = ['notRun', 'failed', 'caught', 'missed', 'unrecognized'] as const;
-const NUMBERS = ['selected', 'ran', 'totalTests', 'unattributedFailures'] as const;
+const STRING_LISTS = ['failed', 'caught', 'missed', 'unrecognized'] as const;
+const NUMBERS = ['selected', 'ran', 'unattributedFailures'] as const;
 
-/** A record, or why the content isn't one. Checked field by field: a wrong shape must not count as evidence. */
+/**
+ * A record, or why the content isn't one. Checked field by field: a wrong shape must not count as evidence.
+ *
+ * Older depwave versions wrote fewer fields, and their records still count, read conservatively: without `partial`
+ * (the first shadow releases) nothing shows that every test file had a result, so the run counts as incomplete;
+ * without `notRun`, a run that says it wasn't partial had none; without `totalTests`, it's left out of the reduction
+ * average and isn't used as evidence that a test passed. `basis` is filled in, so nothing downstream guesses again.
+ */
 export function parseShadowRecord(content: string, source: string): ShadowRecord | string {
   let data: unknown;
   try {
@@ -70,7 +84,13 @@ export function parseShadowRecord(content: string, source: string): ShadowRecord
   const notRecord = `${source}: not a \`depwave shadow --format json\` output`;
   if (!isObject(data) || typeof data['base'] !== 'string' || typeof data['head'] !== 'string' || !isObject(data['shadow'])) return notRecord;
   const shadow = data['shadow'];
-  if (typeof shadow['verdict'] !== 'string' || !VERDICTS.has(shadow['verdict']) || typeof shadow['runAll'] !== 'boolean' || typeof shadow['partial'] !== 'boolean') return `${notRecord} (bad verdict, runAll or partial)`;
+  if (typeof shadow['verdict'] !== 'string' || !VERDICTS.has(shadow['verdict']) || typeof shadow['runAll'] !== 'boolean') return `${notRecord} (bad verdict or runAll)`;
+  const partial = shadow['partial'];
+  if (partial !== undefined && typeof partial !== 'boolean') return `${notRecord} (bad shadow.partial)`;
+  const notRun = shadow['notRun'] ?? [];
+  if (!Array.isArray(notRun) || !notRun.every((p) => typeof p === 'string')) return `${notRecord} (shadow.notRun is not a list of paths)`;
+  const totalTests = shadow['totalTests'] ?? 0;
+  if (typeof totalTests !== 'number' || !Number.isFinite(totalTests) || totalTests < 0) return `${notRecord} (shadow.totalTests is not a count)`;
   for (const key of STRING_LISTS) {
     const list = shadow[key];
     if (!Array.isArray(list) || !list.every((p) => typeof p === 'string')) return `${notRecord} (shadow.${key} is not a list of paths)`;
@@ -87,12 +107,20 @@ export function parseShadowRecord(content: string, source: string): ShadowRecord
   if (diagnoses !== undefined && !(Array.isArray(diagnoses) && diagnoses.every((d) => isObject(d) && typeof d['path'] === 'string' && DIAGNOSIS_KINDS.has(d['kind'] as string)))) {
     return `${notRecord} (bad shadow.diagnoses)`;
   }
+  const runAll = shadow['runAll'];
+  const complete = partial === false && shadow['unattributedFailures'] === 0;
   return {
     source,
     base: data['base'],
     head: data['head'],
     ...(typeof data['granularity'] === 'string' ? { granularity: data['granularity'] } : {}),
-    shadow: shadow as unknown as ShadowResult,
+    shadow: {
+      ...(shadow as unknown as ShadowResult),
+      partial: partial ?? true,
+      notRun: notRun as string[],
+      totalTests,
+      basis: (basis as ShadowResult['basis'] | undefined) ?? { selectionTested: !runAll, complete },
+    },
   };
 }
 
