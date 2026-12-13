@@ -276,6 +276,9 @@ depwave shadow history: no miss in 412 observed failures, not yet enough to show
 - **Every miss is labeled.** `flaky` when another run of the same commit had a non-failing result for the file,
   `test-discovery` when depwave doesn't see the file as a test, then from the run's diagnosis `unresolved-import` or
   `symbol-narrowing`, otherwise `unexplained`: a dependency no import shows, until `depwave why` shows otherwise. Any miss makes the verdict `missed`, whatever its label.
+- **In CI:** upload each run's shadow result (the action's [`shadow-report`](docs/github-action.md#shadow-history)
+  output) and add them up on a schedule. This repository does it weekly in
+  [`shadow-history.yml`](.github/workflows/shadow-history.yml).
 - **`--check` gates the switch:** it exits with 3 unless the verdict is `ready`. Folders are searched recursively, so a
   download of every build's artifact works as is. A byte-identical repeat of a record is counted once.
 
