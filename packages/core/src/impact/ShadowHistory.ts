@@ -7,6 +7,8 @@ export interface ShadowRecord {
   base: string;
   head: string;
   granularity?: string;
+  /** The depwave version that wrote it, when the record says (format 1 and later). */
+  depwave?: string;
   shadow: ShadowResult;
 }
 

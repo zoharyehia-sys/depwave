@@ -20,6 +20,13 @@ export interface MissDiagnosis {
   unresolved: UnresolvedImport[];
 }
 
+/**
+ * The shape of a `depwave shadow --format json` record, written as its `format`. Bump it when a field changes meaning
+ * or a reader would need it to read the record right, so older readers refuse newer records instead of misreading
+ * them. Records without `format` come from before it existed.
+ */
+export const SHADOW_RECORD_FORMAT = 1;
+
 /** One test file's result from a real test run (Vitest/Jest JSON, JUnit XML), mapped to a repo-relative path. */
 export interface TestFileOutcome {
   path: string;

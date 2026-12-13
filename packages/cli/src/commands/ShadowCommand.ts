@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { compareShadow, diagnoseMiss } from '@depwave/core';
+import { compareShadow, diagnoseMiss, SHADOW_RECORD_FORMAT } from '@depwave/core';
 import { GitService } from '@depwave/git';
 import { renderShadowMarkdown, renderShadowText } from '@depwave/reporters';
 import { Command, Option } from 'clipanion';
 import * as t from 'typanion';
 import { createPipeline } from '../AnalysisPipeline.js';
+import { VERSION } from '../version.js';
 import { parseTestResults, toShadowRun } from '../shadow/testResults.js';
 import { EXIT_FAILURE } from './ImpactCommand.js';
 
@@ -61,7 +62,8 @@ export class ShadowCommand extends Command {
       const output = {
         text: () => renderShadowText(result, context),
         markdown: () => renderShadowMarkdown(result, context),
-        json: () => `${JSON.stringify({ ...context, granularity: report.granularity, shadow: result }, null, 2)}\n`,
+        // A record `depwave shadow history` reads back: `format` says its shape, `depwave` which version wrote it.
+        json: () => `${JSON.stringify({ format: SHADOW_RECORD_FORMAT, depwave: VERSION, ...context, granularity: report.granularity, shadow: result }, null, 2)}\n`,
       };
       this.context.stdout.write(output[this.format]());
       return result.verdict === 'missed' ? EXIT_MISSED : 0;

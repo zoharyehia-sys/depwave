@@ -8,6 +8,8 @@ import { TempRepo } from '../../../test/support/tempRepo.js';
 import { EXIT_FAILURE } from './commands/ImpactCommand.js';
 import { EXIT_MISSED } from './commands/ShadowCommand.js';
 import { repoRelative } from './commands/WhyCommand.js';
+import { parseShadowRecord } from './shadow/history.js';
+import { aggregateShadow, SHADOW_RECORD_FORMAT } from '@depwave/core';
 
 async function run(args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
   const stdout = new PassThrough();
@@ -331,6 +333,42 @@ describe('depwave shadow', () => {
       // The hint holds: whole-file analysis catches the narrowed one.
       const file = JSON.parse((await run([...args, '--format', 'json', '--granularity', 'file'])).stdout);
       expect(file.shadow.caught).toContain('src/narrow.test.ts');
+    } finally {
+      repo.dispose();
+    }
+  });
+
+  it('contract: what `shadow --format json` writes, `shadow history` reads back whole, diagnoses and test time included', async () => {
+    const { repo, commit: base } = TempRepo.from(
+      new Map([
+        ['package.json', '{ "name": "demo" }\n'],
+        ['src/a.ts', 'export const a = 1;\n'],
+        ['src/a.test.ts', "import { a } from './a';\nconsole.log(a);\n"],
+        ['src/loader.ts', "import x from './gen/x';\nexport const load = () => x;\n"],
+        ['src/b.test.ts', "import { load } from './loader';\nconsole.log(load());\n"],
+      ]),
+    );
+    try {
+      repo.write('src/a.ts', 'export const a = 2;\n');
+      const head = repo.commit('change a');
+      const file = join(repo.dir, 'results.json');
+      const entry = (path: string, status: string, start: number, end: number) => ({ name: join(repo.dir, path), status, startTime: start, endTime: end, assertionResults: [{ status }] });
+      writeFileSync(file, JSON.stringify({ testResults: [entry('src/a.test.ts', 'failed', 0, 300), entry('src/b.test.ts', 'failed', 0, 700)] }));
+
+      const out = await run(['shadow', '--cwd', repo.dir, '--base', base, '--head', head, '--no-cache', '--results', file, '--format', 'json']);
+      expect(out.code).toBe(EXIT_MISSED);
+      const written = JSON.parse(out.stdout);
+      expect(written).toMatchObject({ format: SHADOW_RECORD_FORMAT, depwave: VERSION, head });
+      expect(written.shadow).toMatchObject({ caught: ['src/a.test.ts'], missed: ['src/b.test.ts'], time: { totalMs: 1000, selectedMs: 300 } });
+
+      const record = parseShadowRecord(out.stdout, 'record.json');
+      if (typeof record === 'string') throw new Error(record);
+      expect(record.shadow).toEqual(written.shadow); // nothing lost or reshaped on the way
+      expect(record.depwave).toBe(VERSION);
+      const history = aggregateShadow([record]);
+      expect(history).toMatchObject({ observedFailures: 2, caught: 1, missed: 1, timedRuns: 1 });
+      expect(history.timeReduction).toBeCloseTo(0.7);
+      expect(history.misses).toEqual([{ path: 'src/b.test.ts', count: 1, heads: [head], category: 'unresolved-import' }]);
     } finally {
       repo.dispose();
     }
