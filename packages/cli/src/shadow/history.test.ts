@@ -52,6 +52,8 @@ describe('parseShadowRecord', () => {
     expect(parseShadowRecord(output({ basis: { selectionTested: 'yes' } }), 'x')).toMatch(/bad shadow\.basis/);
     expect(parseShadowRecord(output({ diagnoses: [{ path: 'a.test.ts', kind: 'guess' }] }), 'x')).toMatch(/bad shadow\.diagnoses/);
     expect(parseShadowRecord(output({ diagnoses: [{ path: 'a.test.ts', kind: 'narrowed' }] }), 'x')).toMatchObject({ head: 'h' });
+    expect(parseShadowRecord(output({ time: { totalMs: 10, selectedMs: 'x', files: 1, unmeasured: 0 } }), 'x')).toMatch(/bad shadow\.time/);
+    expect(parseShadowRecord(output({ time: { totalMs: 10, selectedMs: 2, files: 1, unmeasured: 0 } }), 'x')).toMatchObject({ shadow: { time: { selectedMs: 2 } } });
   });
 });
 

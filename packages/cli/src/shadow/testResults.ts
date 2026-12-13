@@ -9,6 +9,7 @@ import { isInsideRoot } from '../paths.js';
 export interface RawOutcome {
   file: string;
   status: TestFileOutcome['status'];
+  durationMs?: number;
 }
 
 export interface RawResults {
@@ -27,7 +28,9 @@ export function parseTestResults(content: string, source = 'test results'): RawR
 interface JestFileResult {
   name?: unknown;
   status?: unknown;
-  assertionResults?: Array<{ status?: unknown }>;
+  startTime?: unknown;
+  endTime?: unknown;
+  assertionResults?: Array<{ status?: unknown; duration?: unknown }>;
 }
 
 /** Vitest's JSON reporter writes Jest's format: one `testResults` entry per test file, `name` = absolute path. */
@@ -45,12 +48,24 @@ function parseJestJson(text: string, source: string): RawResults {
   for (const file of data.testResults) {
     const status = jestStatus(file);
     if (typeof file.name === 'string' && file.name !== '') {
-      if (status) outcomes.push({ file: file.name, status });
+      if (status) {
+        const durationMs = jestDuration(file);
+        outcomes.push({ file: file.name, status, ...(durationMs === undefined ? {} : { durationMs }) });
+      }
     } else if (status === 'failed' || status === undefined) {
       unattributedFailures++;
     }
   }
   return { outcomes, unattributedFailures };
+}
+
+const isTime = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0;
+
+/** The file's start-to-end time (Vitest and Jest both write it), else its tests' durations added up. */
+function jestDuration(file: JestFileResult): number | undefined {
+  if (isTime(file.startTime) && isTime(file.endTime) && file.endTime >= file.startTime) return file.endTime - file.startTime;
+  const durations = (file.assertionResults ?? []).map((a) => a.duration);
+  return durations.length > 0 && durations.every(isTime) ? durations.reduce((a, b) => a + b, 0) : undefined;
 }
 
 const FILE_STATUSES = new Set<unknown>(['passed', 'failed', 'skipped', 'pending']);
@@ -93,11 +108,12 @@ function parseJUnit(text: string, source: string): RawResults {
   const outcomes: RawOutcome[] = [];
   let unattributedFailures = 0;
   const suites: JUnitSuite[] = [];
-  let testcase: { file: string | undefined; status: TestFileOutcome['status'] } | undefined;
+  let testcase: { file: string | undefined; status: TestFileOutcome['status']; durationMs: number | undefined } | undefined;
 
   const finishTestcase = () => {
     if (!testcase) return;
-    if (testcase.file !== undefined) outcomes.push({ file: testcase.file, status: testcase.status });
+    const { file, status, durationMs } = testcase;
+    if (file !== undefined) outcomes.push({ file, status, ...(durationMs === undefined ? {} : { durationMs }) });
     else if (testcase.status === 'failed') unattributedFailures++;
     testcase = undefined;
   };
@@ -123,7 +139,9 @@ function parseJUnit(text: string, source: string): RawResults {
     if (name === 'testsuite' || name === 'testsuites') {
       suites.push({ attrs: tag.attributes, reported: 0, ownFailure: false });
     } else if (name === 'testcase') {
-      testcase = { file: junitFile(tag.attributes, suites.at(-1)?.attrs ?? {}), status: 'passed' };
+      // `time` is in seconds. Absent or unreadable: no duration, never zero.
+      const seconds = tag.attributes['time'] === undefined || tag.attributes['time'].trim() === '' ? NaN : Number(tag.attributes['time']);
+      testcase = { file: junitFile(tag.attributes, suites.at(-1)?.attrs ?? {}), status: 'passed', durationMs: isTime(seconds) ? seconds * 1000 : undefined };
     } else if (name === 'failure' || name === 'error') {
       const suite = suites.at(-1);
       if (suite) suite.reported++;
@@ -162,7 +180,7 @@ export function toShadowRun(results: readonly RawResults[], repoRoot: string, re
   let unattributedFailures = 0;
   for (const result of results) {
     unattributedFailures += result.unattributedFailures;
-    for (const { file, status } of result.outcomes) {
+    for (const { file, status, durationMs } of result.outcomes) {
       const absolute = resolve(resultsRoot, file.startsWith('file:') ? fileURLToPath(file) : file);
       // Real paths first; the plain spelling covers files that no longer exist (realpath can't resolve those).
       const path = [relative(root, realpath(absolute)), relative(repoRoot, absolute)].find(isInsideRoot);
@@ -170,7 +188,7 @@ export function toShadowRun(results: readonly RawResults[], repoRoot: string, re
         if (status === 'failed') unattributedFailures++;
         continue;
       }
-      outcomes.push({ path: toPosixPath(path), status });
+      outcomes.push({ path: toPosixPath(path), status, ...(durationMs === undefined ? {} : { durationMs }) });
     }
   }
   return { outcomes, unattributedFailures };

@@ -68,11 +68,34 @@ describe('parseTestResults', () => {
     const { outcomes, unattributedFailures } = parseTestResults(VITEST_JUNIT);
     expect(unattributedFailures).toBe(0);
     expect(outcomes).toEqual([
-      { file: 'src/bad.test.ts', status: 'failed' },
-      { file: 'src/broken.test.ts', status: 'failed' },
-      { file: 'src/ok.test.ts', status: 'passed' },
-      { file: 'src/ok.test.ts', status: 'skipped' },
-      { file: 'src/skip.test.ts', status: 'skipped' },
+      // Each testcase's `time` (seconds) as a duration: they add up per file downstream.
+      { file: 'src/bad.test.ts', status: 'failed', durationMs: 8 },
+      { file: 'src/broken.test.ts', status: 'failed', durationMs: 0 },
+      { file: 'src/ok.test.ts', status: 'passed', durationMs: 1 },
+      { file: 'src/ok.test.ts', status: 'skipped', durationMs: 0 },
+      { file: 'src/skip.test.ts', status: 'skipped', durationMs: 0 },
+    ]);
+  });
+
+  it('reads durations: Jest/Vitest JSON start and end times, else assertion durations; JUnit testcase seconds; never a guess', () => {
+    const json = JSON.stringify({
+      testResults: [
+        { name: '/r/a.test.ts', status: 'passed', startTime: 1000, endTime: 1250.5, assertionResults: [{ status: 'passed', duration: 3 }] },
+        { name: '/r/b.test.ts', status: 'passed', assertionResults: [{ status: 'passed', duration: 2 }, { status: 'passed', duration: 5 }] },
+        { name: '/r/c.test.ts', status: 'passed', startTime: 2000, endTime: 1000, assertionResults: [{ status: 'passed' }] }, // end before start, no durations
+      ],
+    });
+    expect(parseTestResults(json).outcomes).toEqual([
+      { file: '/r/a.test.ts', status: 'passed', durationMs: 250.5 },
+      { file: '/r/b.test.ts', status: 'passed', durationMs: 7 },
+      { file: '/r/c.test.ts', status: 'passed' },
+    ]);
+    const xml = '<testsuite name="s"><testcase file="a.test.ts" name="t" time="1.5"/><testcase file="b.test.ts" name="u" time=""/><testcase file="c.test.ts" name="v" time="abc"/><testcase file="d.test.ts" name="w"/></testsuite>';
+    expect(parseTestResults(xml).outcomes).toEqual([
+      { file: 'a.test.ts', status: 'passed', durationMs: 1500 },
+      { file: 'b.test.ts', status: 'passed' },
+      { file: 'c.test.ts', status: 'passed' },
+      { file: 'd.test.ts', status: 'passed' },
     ]);
   });
 

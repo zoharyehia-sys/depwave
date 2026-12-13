@@ -1,5 +1,5 @@
 import type { TestPlan } from '../model/impact.js';
-import type { ShadowResult, ShadowRun, TestFileOutcome } from '../model/shadow.js';
+import type { ShadowResult, ShadowRun, ShadowTime, TestFileOutcome } from '../model/shadow.js';
 
 /**
  * Compares a selection with a full test run. `testFiles` is every file depwave classifies as a test at head: results
@@ -17,6 +17,7 @@ export function compareShadow(plan: TestPlan, run: ShadowRun, testFiles: Readonl
   const notRun = [...testFiles].filter((p) => !byFile.has(p)).sort();
 
   const complete = notRun.length === 0 && run.unattributedFailures === 0;
+  const time = testTime(run.outcomes, testFiles, selected);
   let verdict: ShadowResult['verdict'] = 'sound';
   if (missed.length > 0) verdict = 'missed';
   else if (!plan.runAll && !complete) verdict = 'inconclusive';
@@ -35,7 +36,33 @@ export function compareShadow(plan: TestPlan, run: ShadowRun, testFiles: Readonl
     missed,
     unrecognized,
     unattributedFailures: run.unattributedFailures,
+    ...(time ? { time } : {}),
   };
+}
+
+/** Sums durations per known test file (repeats add up: retries and several runners all took time). */
+function testTime(outcomes: readonly TestFileOutcome[], testFiles: ReadonlySet<string>, selected: ReadonlySet<string>): ShadowTime | undefined {
+  const byFile = new Map<string, number | undefined>();
+  for (const { path, durationMs } of outcomes) {
+    if (!testFiles.has(path)) continue;
+    const valid = durationMs !== undefined && Number.isFinite(durationMs) && durationMs >= 0 ? durationMs : undefined;
+    const previous = byFile.get(path);
+    byFile.set(path, valid === undefined ? previous : (previous ?? 0) + valid);
+  }
+  let totalMs = 0;
+  let selectedMs = 0;
+  let files = 0;
+  let unmeasured = 0;
+  for (const [path, ms] of byFile) {
+    if (ms === undefined) {
+      unmeasured++;
+      continue;
+    }
+    files++;
+    totalMs += ms;
+    if (selected.has(path)) selectedMs += ms;
+  }
+  return files === 0 ? undefined : { totalMs, selectedMs, files, unmeasured };
 }
 
 /** A file can appear several times (multiple result files, retries, JUnit suites): any failure wins. */

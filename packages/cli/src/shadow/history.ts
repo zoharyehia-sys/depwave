@@ -107,6 +107,11 @@ export function parseShadowRecord(content: string, source: string): ShadowRecord
   if (diagnoses !== undefined && !(Array.isArray(diagnoses) && diagnoses.every((d) => isObject(d) && typeof d['path'] === 'string' && DIAGNOSIS_KINDS.has(d['kind'] as string)))) {
     return `${notRecord} (bad shadow.diagnoses)`;
   }
+  const time = shadow['time'];
+  const isCount = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n >= 0;
+  if (time !== undefined && !(isObject(time) && ['totalMs', 'selectedMs', 'files', 'unmeasured'].every((k) => isCount(time[k])))) {
+    return `${notRecord} (bad shadow.time)`;
+  }
   const runAll = shadow['runAll'];
   const complete = partial === false && shadow['unattributedFailures'] === 0;
   return {

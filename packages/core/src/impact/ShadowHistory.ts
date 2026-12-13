@@ -72,6 +72,13 @@ export interface ShadowHistory {
   failuresNeeded: number;
   /** Mean share of test files a selective run would have skipped, over selection-tested runs; null with none. */
   reduction: number | null;
+  /**
+   * Share of test time a selective run would have saved, over the selection-tested runs whose results had durations:
+   * all their time together, so long runs weigh more. Null with no such run.
+   */
+  timeReduction: number | null;
+  /** Selection-tested runs with durations: what `timeReduction` rests on. */
+  timedRuns: number;
   /** By path; most-missed first. */
   misses: ShadowMiss[];
 }
@@ -101,6 +108,9 @@ export function aggregateShadow(records: readonly ShadowRecord[], options: Shado
   let caught = 0;
   let missed = 0;
   const reductions: number[] = [];
+  let timedRuns = 0;
+  let totalMs = 0;
+  let selectedMs = 0;
   const misses = new Map<string, { count: number; heads: string[]; discovery: boolean; flaky: boolean; unresolved: boolean; narrowed: boolean }>();
 
   for (const record of unique) {
@@ -113,6 +123,11 @@ export function aggregateShadow(records: readonly ShadowRecord[], options: Shado
     caught += shadow.caught.length;
     missed += shadow.missed.length;
     if (shadow.totalTests > 0) reductions.push(Math.max(0, 1 - shadow.selected / shadow.totalTests));
+    if (shadow.time && shadow.time.totalMs > 0) {
+      timedRuns++;
+      totalMs += shadow.time.totalMs;
+      selectedMs += Math.min(shadow.time.selectedMs, shadow.time.totalMs);
+    }
 
     for (const path of shadow.missed) {
       const entry = misses.get(path) ?? { count: 0, heads: [], discovery: false, flaky: false, unresolved: false, narrowed: false };
@@ -153,6 +168,8 @@ export function aggregateShadow(records: readonly ShadowRecord[], options: Shado
     recallLowerBound,
     failuresNeeded,
     reduction: reductions.length === 0 ? null : reductions.reduce((a, b) => a + b, 0) / reductions.length,
+    timeReduction: timedRuns === 0 ? null : 1 - selectedMs / totalMs,
+    timedRuns,
     misses: [...misses]
       .map(([path, m]) => ({ path, count: m.count, heads: m.heads, category: categoryOf(m) }))
       .sort((a, b) => b.count - a.count || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),

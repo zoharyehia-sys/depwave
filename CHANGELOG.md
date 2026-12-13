@@ -5,6 +5,10 @@ CLI and the JSON output.
 
 ## Unreleased
 
+- **Test time in shadow mode:** with durations in the results (Vitest/Jest JSON start and end times, JUnit `time`),
+  `depwave shadow` reports the test time a selective run would have spent next to the share of files it skips, and
+  `shadow history` the share of test time saved across runs. On depwave's own repository a change skipped 40% of test
+  files but saved 8% of test time. JSON: `shadow.time`, `history.timeReduction`.
 - **`shadow history` reads records from older depwave versions** instead of skipping them: without `partial` a run counts
   as incomplete, and without `totalTests` it's left out of the reduction. On this repository's CI that's 19 records
   from the first shadow releases. Empty files (CI saving the output of a failed `depwave shadow`) are reported apart
