@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { toPosixPath, type ShadowRecord, type ShadowResult } from '@depwave/core';
+import { SHADOW_RECORD_FORMAT, toPosixPath, type ShadowRecord, type ShadowResult } from '@depwave/core';
 
 export interface SkippedFile {
   path: string;
@@ -73,6 +73,9 @@ const NUMBERS = ['selected', 'ran', 'unattributedFailures'] as const;
  * (the first shadow releases) nothing shows that every test file had a result, so the run counts as incomplete;
  * without `notRun`, a run that says it wasn't partial had none; without `totalTests`, it's left out of the reduction
  * average and isn't used as evidence that a test passed. `basis` is filled in, so nothing downstream guesses again.
+ *
+ * Throws for a record in a newer format than this depwave reads: that is evidence, and it must not be skipped as
+ * "not a record".
  */
 export function parseShadowRecord(content: string, source: string): ShadowRecord | string {
   let data: unknown;
@@ -83,6 +86,13 @@ export function parseShadowRecord(content: string, source: string): ShadowRecord
   }
   const notRecord = `${source}: not a \`depwave shadow --format json\` output`;
   if (!isObject(data) || typeof data['base'] !== 'string' || typeof data['head'] !== 'string' || !isObject(data['shadow'])) return notRecord;
+  const format = data['format'];
+  if (format !== undefined && !(Number.isInteger(format) && (format as number) >= 1)) return `${notRecord} (bad format)`;
+  if (typeof format === 'number' && format > SHADOW_RECORD_FORMAT) {
+    const by = typeof data['depwave'] === 'string' ? ` by depwave ${data['depwave']}` : '';
+    // Thrown, not returned: a folder search skips what isn't a record, and evidence must never be skipped quietly.
+    throw new Error(`${source}: written${by} in record format ${format}; this depwave reads up to ${SHADOW_RECORD_FORMAT}. Upgrade depwave to read it`);
+  }
   const shadow = data['shadow'];
   if (typeof shadow['verdict'] !== 'string' || !VERDICTS.has(shadow['verdict']) || typeof shadow['runAll'] !== 'boolean') return `${notRecord} (bad verdict or runAll)`;
   const partial = shadow['partial'];
@@ -119,6 +129,7 @@ export function parseShadowRecord(content: string, source: string): ShadowRecord
     base: data['base'],
     head: data['head'],
     ...(typeof data['granularity'] === 'string' ? { granularity: data['granularity'] } : {}),
+    ...(typeof data['depwave'] === 'string' ? { depwave: data['depwave'] } : {}),
     shadow: {
       ...(shadow as unknown as ShadowResult),
       partial: partial ?? true,

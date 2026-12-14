@@ -42,6 +42,20 @@ describe('parseShadowRecord', () => {
     expect(parseShadowRecord(output({ partial: true, basis: { selectionTested: true, complete: true } }), 'x')).toMatchObject({ shadow: { basis: { complete: true } } });
   });
 
+  it('reads its own format, keeps the writing version, and refuses a newer format loudly, even inside a folder', () => {
+    const versioned = (format: unknown) => JSON.stringify({ format, depwave: '9.9.9', base: 'b', head: 'h', shadow });
+    expect(parseShadowRecord(versioned(1), 'x.json')).toMatchObject({ depwave: '9.9.9', head: 'h' });
+    expect(parseShadowRecord(versioned('1'), 'x.json')).toMatch(/bad format/);
+    expect(() => parseShadowRecord(versioned(2), 'x.json')).toThrow('x.json: written by depwave 9.9.9 in record format 2; this depwave reads up to 1. Upgrade depwave to read it');
+    const dir = mkdtempSync(join(tmpdir(), 'depwave-format-'));
+    try {
+      writeFileSync(join(dir, 'new.json'), versioned(2));
+      expect(() => loadShadowRecords(['.'], dir)).toThrow(/new\.json: .*record format 2/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('says why anything else is not a record: a wrong shape must never count as evidence', () => {
     expect(parseShadowRecord('{', 'x.json')).toMatch(/^x\.json: invalid JSON/);
     expect(parseShadowRecord('{"name":"pkg"}', 'package.json')).toBe('package.json: not a `depwave shadow --format json` output');

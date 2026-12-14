@@ -61,6 +61,14 @@ describe('YAML files GitHub reads', () => {
   });
 });
 
+describe('ci.yml', () => {
+  it('uploads a shadow record only when shadow produced one, never an empty file from a crash', () => {
+    const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+    expect(ci).not.toMatch(/--format json > depwave-shadow\.json/);
+    expect(ci).toContain('if [ "$STATUS" -eq 0 ] || [ "$STATUS" -eq 3 ]; then mv depwave-shadow.tmp depwave-shadow.json; else rm -f depwave-shadow.tmp; fi');
+  });
+});
+
 describe('plan-outputs', () => {
   const plan = { runAll: false, totalTests: 5, groups: [{ tests: ['a.test.ts'] }, { tests: ['b.test.ts'] }] };
 

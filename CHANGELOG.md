@@ -5,6 +5,11 @@ CLI and the JSON output.
 
 ## Unreleased
 
+- **Shadow records are versioned:** `depwave shadow --format json` writes `format` and `depwave`, and `shadow history`
+  refuses a newer format, even inside a folder, instead of misreading it or skipping it as "not a record".
+- **Tests that hold shadow mode to its contracts:** real Vitest JSON and JUnit output parsed on every run, the CLI's
+  JSON read back whole by `shadow history`, and accounting invariants over hundreds of generated runs.
+- **CI** no longer uploads an empty `depwave-shadow.json` when `depwave shadow` crashes.
 - **Test time in shadow mode:** with durations in the results (Vitest/Jest JSON start and end times, JUnit `time`),
   `depwave shadow` reports the test time a selective run would have spent next to the share of files it skips, and
   `shadow history` the share of test time saved across runs. On depwave's own repository a change skipped 40% of test
