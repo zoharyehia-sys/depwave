@@ -93,6 +93,8 @@ export function parseShadowRecord(content: string, source: string): ShadowRecord
     // Thrown, not returned: a folder search skips what isn't a record, and evidence must never be skipped quietly.
     throw new Error(`${source}: written${by} in record format ${format}; this depwave reads up to ${SHADOW_RECORD_FORMAT}. Upgrade depwave to read it`);
   }
+  const committedAt = data['committedAt'];
+  if (committedAt !== undefined && !(typeof committedAt === 'string' && !Number.isNaN(Date.parse(committedAt)))) return `${notRecord} (bad committedAt)`;
   const shadow = data['shadow'];
   if (typeof shadow['verdict'] !== 'string' || !VERDICTS.has(shadow['verdict']) || typeof shadow['runAll'] !== 'boolean') return `${notRecord} (bad verdict or runAll)`;
   const partial = shadow['partial'];
@@ -130,6 +132,7 @@ export function parseShadowRecord(content: string, source: string): ShadowRecord
     head: data['head'],
     ...(typeof data['granularity'] === 'string' ? { granularity: data['granularity'] } : {}),
     ...(typeof data['depwave'] === 'string' ? { depwave: data['depwave'] } : {}),
+    ...(typeof committedAt === 'string' ? { committedAt } : {}),
     shadow: {
       ...(shadow as unknown as ShadowResult),
       partial: partial ?? true,

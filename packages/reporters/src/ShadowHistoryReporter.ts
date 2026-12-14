@@ -23,6 +23,41 @@ const ADVICE: Record<MissCategory, string> = {
   'test-discovery': "Files depwave doesn't recognize as tests can never be selected: rename them to a test pattern, or keep them out of the runs you compare.",
 };
 
+/** The bound reached the target, but the evidence spans fewer weeks than `--min-weeks` asks. */
+const waitingForWeeks = (h: ShadowHistory) => h.verdict === 'gathering' && h.recallLowerBound !== null && h.recallLowerBound >= h.target;
+
+/** "9 days" under two weeks, else whole weeks, rounded down so it never claims more time than there was. */
+function duration(weeks: number): string {
+  const days = weeks * 7;
+  return days < 14 ? plural(Math.floor(days + 1e-9), 'day') : plural(Math.floor(weeks + 1e-9), 'week');
+}
+
+/** "commits from 2026-11-02 to 2026-12-14 (6 weeks)" */
+function spanDetail(h: ShadowHistory): string | undefined {
+  const span = h.span;
+  if (!span) return undefined;
+  const dated = span.datedRuns < h.selectionTested ? `; ${span.datedRuns} of ${h.selectionTested} tested runs have a date` : '';
+  return `commits from ${span.from.slice(0, 10)} to ${span.to.slice(0, 10)} (${duration(span.weeks)}${dated})`;
+}
+
+/** "since 2026-12-01: left out 12 runs of earlier commits and 3 with no commit date" */
+function sinceDetail(h: ShadowHistory): string | undefined {
+  if (h.since === null) return undefined;
+  const left = [h.excluded.before > 0 ? `${plural(h.excluded.before, 'run')} of earlier commits` : '', h.excluded.undated > 0 ? `${h.excluded.undated} with no commit date` : ''].filter(Boolean);
+  return `only commits since ${h.since}${left.length > 0 ? `: left out ${left.join(' and ')}` : ''}`;
+}
+
+/** "0.6.0: 12 runs, 30 failures, none missed; unknown version: 19 runs", only when there's more than one version. */
+function versionsDetail(h: ShadowHistory): string | undefined {
+  if (h.versions.length < 2) return undefined;
+  return h.versions
+    .map((v) => {
+      const failures = v.observedFailures > 0 ? `, ${plural(v.observedFailures, 'failure')}, ${v.missed === 0 ? 'none' : v.missed} missed` : '';
+      return `${v.version ?? 'unknown version'}: ${plural(v.runs, 'run')}${failures}`;
+    })
+    .join('; ');
+}
+
 function headline(h: ShadowHistory): string {
   const failures = plural(h.observedFailures, 'observed failure');
   switch (h.verdict) {
@@ -31,6 +66,7 @@ function headline(h: ShadowHistory): string {
     case 'missed':
       return `${h.missed} ${h.missed === 1 ? 'miss' : 'misses'} (${plural(h.misses.length, 'test file')}) in ${failures}`;
     case 'gathering':
+      if (waitingForWeeks(h)) return `no miss in ${failures}, over ${h.span ? duration(h.span.weeks) : 'no dated commits'} of the ${plural(h.minWeeks, 'week')} asked for`;
       return `no miss in ${failures}, not yet enough to show ${floorPercent(h.target)} recall`;
     case 'ready':
       return `no miss in ${failures}: recall is at least ${floorPercent(h.target)} at ${floorPercent(h.confidence)} confidence`;
@@ -57,8 +93,12 @@ function nextStep(h: ShadowHistory): string {
     case 'ready':
       return `Selective runs are backed by the evidence (${goal}). Keep the shadow check and a full run after merge.`;
     case 'missed':
-      return 'Keep running every test: depwave missed failures. Resolve each miss, then keep collecting runs.';
+      return 'Keep running every test: depwave missed failures. Resolve each miss, then count only the evidence that follows the fix with `--since <date of the fix>`.';
     case 'gathering': {
+      if (waitingForWeeks(h)) {
+        const span = h.span ? `spans ${duration(h.span.weeks)}` : 'has no commit dates (records from before depwave wrote them)';
+        return `Keep running every test: the failures show ${goal}, but the evidence ${span}, and --min-weeks asks for ${plural(h.minWeeks, 'week')}.`;
+      }
       const more = Math.max(0, h.failuresNeeded - h.observedFailures);
       return `Keep running every test: ${plural(more, 'more observed failure')} with no miss would show ${goal} (${h.failuresNeeded} in all).`;
     }
@@ -83,6 +123,9 @@ function missDetail(miss: ShadowHistory['misses'][number]): string {
 export function renderShadowHistoryText(h: ShadowHistory): string {
   const mark = h.verdict === 'ready' ? '✔' : h.verdict === 'missed' ? '✘' : '?';
   const lines = [`depwave shadow history: ${headline(h)} ${mark}`, `  ${plural(h.runs, 'run')}: ${runsDetail(h)}`];
+  for (const [label, detail] of [['evidence', spanDetail(h)], ['counting', sinceDetail(h)], ['by depwave version', versionsDetail(h)]] as const) {
+    if (detail) lines.push(`  ${label}: ${detail}`);
+  }
   const recall = recallLine(h);
   if (recall) lines.push(`  ${recall}`);
   if (h.reduction !== null) lines.push(`  a selective run would have skipped ${Math.round(h.reduction * 100)}% of test files on average`);
@@ -98,6 +141,9 @@ export function renderShadowHistoryText(h: ShadowHistory): string {
 export function renderShadowHistoryMarkdown(h: ShadowHistory): string {
   const icon = h.verdict === 'ready' ? '✅' : h.verdict === 'missed' ? '❌' : '⏳';
   const lines = [`#### 🕵️ Shadow history: ${headline(h)} ${icon}`, '', '| | |', '|---|---|', `| Runs | ${h.runs}: ${runsDetail(h)} |`];
+  for (const [label, detail] of [['Evidence', spanDetail(h)], ['Counting', sinceDetail(h)], ['By depwave version', versionsDetail(h)]] as const) {
+    if (detail) lines.push(`| ${label} | ${detail} |`);
+  }
   lines.push(`| Observed failures | ${h.observedFailures} (${h.caught} caught, ${h.missed} missed) |`);
   if (h.recall !== null && h.recallLowerBound !== null) {
     lines.push(`| Recall | ${floorPercent(h.recall)} observed, at least ${floorPercent(h.recallLowerBound)} at ${floorPercent(h.confidence)} confidence |`);

@@ -5,6 +5,10 @@ CLI and the JSON output.
 
 ## Unreleased
 
+- **Shadow evidence has a date and a version:** `depwave shadow --format json` records the head commit's date
+  (`committedAt`). `shadow history` shows the period the evidence covers and, across depwave versions, each one's runs
+  and misses. `--since <date>` counts only later commits, so a fixed miss no longer keeps the verdict at `missed` for
+  good, and `--min-weeks <n>` holds `ready` back until the evidence spans that many weeks.
 - **Shadow records are versioned:** `depwave shadow --format json` writes `format` and `depwave`, and `shadow history`
   refuses a newer format, even inside a folder, instead of misreading it or skipping it as "not a record".
 - **Tests that hold shadow mode to its contracts:** real Vitest JSON and JUnit output parsed on every run, the CLI's

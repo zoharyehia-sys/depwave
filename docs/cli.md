@@ -36,6 +36,8 @@ Every command, option and exit code of the `depwave` CLI, plus configuration and
 | `--input <path>` | required | `shadow history` | A `depwave shadow --format json` output, or a folder searched recursively for them (other JSON there is skipped). Repeatable |
 | `--target <ratio>` | `0.999` | `shadow history` | Recall the evidence must show |
 | `--confidence <ratio>` | `0.95` | `shadow history` | Confidence for the recall lower bound |
+| `--since <date>` | none | `shadow history` | Count only runs of commits made on or after this date (ISO 8601; a bare date is midnight UTC), e.g. the date of a fix. Runs with no commit date are left out too |
+| `--min-weeks <n>` | `0` | `shadow history` | Weeks the counted evidence must span (first to last commit date) before the verdict can be `ready` |
 | `--check` | off | `shadow history` | Exit with 3 unless the verdict is `ready` |
 | `--cwd <dir>` | current directory | all | Repository to analyze (`shadow history`: where relative `--input` paths start) |
 | `--no-cache` | cache on | all but `cache` | Skips the `.depwave/` cache |
@@ -71,10 +73,13 @@ depwave graph --level file --package @acme/ui --format dot | dot -Tsvg > ui.svg
   distance and score, and `unresolved` imports.
 
 `depwave why --format json` and `depwave shadow --format json` print the explanation and the shadow result, plus the
-revisions compared. A shadow record also has `format` (its shape, now `1`) and `depwave` (the version that wrote it):
+revisions compared. A shadow record also has `format` (its shape, now `1`), `depwave` (the version that wrote it) and
+`committedAt` (the head commit's committer date, ISO 8601):
 `shadow history` refuses a record in a newer format with a message to upgrade, rather than misreading it. The shadow result's `basis` says what its verdict rests on: `selectionTested` is false when
 everything was selected (nothing could be missed, so the run says nothing about the selection), and `complete` is false
-when some test files have no result or some failures name no file. When the results have durations, `time` has `totalMs` and `selectedMs` (test time over the test files depwave knows, and the part it would have selected), `files` timed and `unmeasured`. When a test was missed, `diagnoses` has one entry per missed file: `kind` (`narrowed`, `unresolved`, `no-path` or `unrecognized`), `reaches` (files it depends on, itself included), `reachesChanged` and `unresolved`. `depwave shadow history --format json` prints `history` (the verdict, run counts, `observedFailures`, `caught`, `missed`, `recall`, `recallLowerBound`, `failuresNeeded`, `reduction`, `timeReduction` (over the `timedRuns` with durations) and `misses`, each with its `category`), plus the `sources` read and the JSON files `skipped`. `depwave cycles --format json` prints each cycle's sorted `files` and one `loop`, plus unresolved
+when some test files have no result or some failures name no file. When the results have durations, `time` has `totalMs` and `selectedMs` (test time over the test files depwave knows, and the part it would have selected), `files` timed and `unmeasured`. When a test was missed, `diagnoses` has one entry per missed file: `kind` (`narrowed`, `unresolved`, `no-path` or `unrecognized`), `reaches` (files it depends on, itself included), `reachesChanged` and `unresolved`. `depwave shadow history --format json` prints `history` (the verdict, run counts, `observedFailures`, `caught`, `missed`, `recall`, `recallLowerBound`, `failuresNeeded`, `reduction`, `timeReduction` (over the `timedRuns` with durations), `span` (`from`, `to`, `weeks`, `datedRuns`),
+`since`, `excluded` (`before`, `undated`), `minWeeks`, `versions` (`version`, `runs`, `observedFailures`, `missed`, newest
+first) and `misses`, each with its `category`), plus the `sources` read and the JSON files `skipped`. `depwave cycles --format json` prints each cycle's sorted `files` and one `loop`, plus unresolved
 imports (a cycle through one can't be seen). `depwave graph --format json` prints `nodes` and `edges`. The JSON shapes
 aren't stable yet.
 

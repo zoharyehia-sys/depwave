@@ -267,6 +267,7 @@ One run says little. `depwave shadow history` adds up the `depwave-shadow.json` 
 $ depwave shadow history --input shadow/
 depwave shadow history: no miss in 412 observed failures, not yet enough to show 99.9% recall ?
   38 runs: 30 tested the selection, 8 selected everything
+  evidence: commits from 2026-11-02 to 2026-12-14 (6 weeks)
   recall: 100% observed (412 of 412 caught); at least 99.2% at 95% confidence
   a selective run would have skipped 74% of test files on average
   Keep running every test: 2583 more observed failures with no miss would show 99.9% recall at 95% confidence (2995 in all).
@@ -283,6 +284,11 @@ depwave shadow history: no miss in 412 observed failures, not yet enough to show
 - **In CI:** upload each run's shadow result (the action's [`shadow-report`](docs/github-action.md#shadow-history)
   output) and add them up on a schedule. This repository does it weekly in
   [`shadow-history.yml`](.github/workflows/shadow-history.yml).
+- **Evidence has a date and a version.** Each record keeps its head commit's date and the depwave version that wrote
+  it, and history shows the period the evidence covers (and, when there's more than one, each version's runs and
+  misses). After fixing a miss, `--since <date of the fix>` counts only what came after it; without it, the old miss
+  keeps the verdict at `missed` for good. `--min-weeks <n>` holds `ready` back until the evidence spans that many weeks,
+  so one busy week of failures isn't enough on its own.
 - **`--check` gates the switch:** it exits with 3 unless the verdict is `ready`. Folders are searched recursively, so a
   download of every build's artifact works as is. A byte-identical repeat of a record is counted once.
 
@@ -292,7 +298,7 @@ depwave shadow history: no miss in 412 observed failures, not yet enough to show
    [`test-results`](docs/github-action.md#shadow-mode). Nothing about what runs changes.
 2. **Investigate every `missed`** with `depwave why`. A dependency depwave didn't see is a bug worth reporting.
 3. **Switch pull requests to selective runs** only after a stretch of builds with real failures, all of them selected:
-   `depwave shadow history --check` says when the evidence is enough.
+   `depwave shadow history --check --min-weeks 4` says when the evidence is enough.
 4. **Keep a full run** after merge to `main`, or nightly, to catch whatever a selective run skips.
 
 ## Results on real repositories

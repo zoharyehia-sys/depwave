@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { compareShadow, diagnoseMiss, SHADOW_RECORD_FORMAT } from '@depwave/core';
+import { compareShadow, diagnoseMiss, SHADOW_RECORD_FORMAT, WORKTREE } from '@depwave/core';
 import { GitService } from '@depwave/git';
 import { renderShadowMarkdown, renderShadowText } from '@depwave/reporters';
 import { Command, Option } from 'clipanion';
@@ -44,7 +44,8 @@ export class ShadowCommand extends Command {
       if (files.length === 0) throw new Error('shadow needs --results <file>: the results of a full test run (Vitest/Jest JSON or JUnit XML)');
       // Read the results first: a wrong path should fail in milliseconds, not after a full analysis.
       const raw = files.map((file) => parseTestResults(readResults(resolve(cwd, file), file), file));
-      const repoRoot = await new GitService(cwd).root();
+      const git = new GitService(cwd);
+      const repoRoot = await git.root();
       const run = toShadowRun(raw, repoRoot, this.resultsRoot === undefined ? repoRoot : resolve(cwd, this.resultsRoot));
       if (run.outcomes.length === 0 && run.unattributedFailures === 0) {
         throw new Error(`no test files found in ${files.join(', ')} (were the tests run from this repository?)`);
@@ -59,11 +60,14 @@ export class ShadowCommand extends Command {
       }
 
       const context = { base: report.base, head: report.head };
+      // When the code was committed, so history can say what period its evidence covers. Not the CI run's clock:
+      // re-runs of one commit share it, and it's the code's age that matters when depwave changes.
+      const committedAt = report.head === WORKTREE ? undefined : await git.commitDate(report.head);
       const output = {
         text: () => renderShadowText(result, context),
         markdown: () => renderShadowMarkdown(result, context),
         // A record `depwave shadow history` reads back: `format` says its shape, `depwave` which version wrote it.
-        json: () => `${JSON.stringify({ format: SHADOW_RECORD_FORMAT, depwave: VERSION, ...context, granularity: report.granularity, shadow: result }, null, 2)}\n`,
+        json: () => `${JSON.stringify({ format: SHADOW_RECORD_FORMAT, depwave: VERSION, ...context, ...(committedAt ? { committedAt } : {}), granularity: report.granularity, shadow: result }, null, 2)}\n`,
       };
       this.context.stdout.write(output[this.format]());
       return result.verdict === 'missed' ? EXIT_MISSED : 0;

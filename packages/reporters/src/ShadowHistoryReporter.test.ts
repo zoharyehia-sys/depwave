@@ -7,6 +7,11 @@ const history = (overrides: Partial<ShadowHistory> = {}): ShadowHistory => ({
   target: 0.999,
   confidence: 0.95,
   runs: 38,
+  since: null,
+  excluded: { before: 0, undated: 0 },
+  minWeeks: 0,
+  span: null,
+  versions: [{ version: '0.5.0', runs: 38, observedFailures: 412, missed: 0 }],
   duplicates: 0,
   selectionTested: 30,
   runAll: 8,
@@ -87,6 +92,38 @@ describe('shadow history reporters', () => {
     expect(renderShadowHistoryMarkdown(history({ timeReduction: 0.5, timedRuns: 30 }))).toContain('| Test time saved | 50% (over 30 runs) |');
     expect(all).not.toBe(renderShadowHistoryText(history()));
     expect(renderShadowHistoryText(history())).not.toContain('test time');
+  });
+
+  it('says what period and which versions the evidence covers, and what --since left out', () => {
+    const text = renderShadowHistoryText(
+      history({
+        span: { from: '2026-11-02T10:00:00+02:00', to: '2026-12-14T08:00:00Z', weeks: 6.0, datedRuns: 28 },
+        since: '2026-11-01',
+        excluded: { before: 12, undated: 3 },
+        versions: [
+          { version: '0.6.0', runs: 20, observedFailures: 300, missed: 0 },
+          { version: null, runs: 18, observedFailures: 0, missed: 0 },
+        ],
+      }),
+    );
+    expect(text).toContain('  evidence: commits from 2026-11-02 to 2026-12-14 (6 weeks; 28 of 30 tested runs have a date)\n');
+    expect(text).toContain('  counting: only commits since 2026-11-01: left out 12 runs of earlier commits and 3 with no commit date\n');
+    expect(text).toContain('  by depwave version: 0.6.0: 20 runs, 300 failures, none missed; unknown version: 18 runs\n');
+    expect(renderShadowHistoryText(history({ span: { from: '2026-12-01', to: '2026-12-10', weeks: 9 / 7, datedRuns: 30 } }))).toContain('(9 days)');
+    expect(renderShadowHistoryText(history())).not.toMatch(/evidence:|counting:|by depwave version:/);
+    expect(renderShadowHistoryMarkdown(history({ since: '2026-11-01' }))).toContain('| Counting | only commits since 2026-11-01 |');
+  });
+
+  it('gathering for --min-weeks: says the failures are enough but the weeks are not', () => {
+    const text = renderShadowHistoryText(
+      history({ observedFailures: 3000, caught: 3000, recallLowerBound: 0.999001, minWeeks: 4, span: { from: '2026-12-01', to: '2026-12-15', weeks: 2, datedRuns: 30 } }),
+    );
+    expect(text).toMatch(/no miss in 3000 observed failures, over 2 weeks of the 4 weeks asked for \?/);
+    expect(text).toContain('the failures show 99.9% recall at 95% confidence, but the evidence spans 2 weeks, and --min-weeks asks for 4 weeks.');
+  });
+
+  it('missed: points at --since for counting only what follows a fix', () => {
+    expect(renderShadowHistoryText(history({ verdict: 'missed', missed: 1 }))).toContain('--since <date of the fix>');
   });
 
   it('ready: says the evidence backs selective runs', () => {

@@ -16,6 +16,8 @@ const VALUE_NAMES: Record<string, string> = {
   '--package': '<name>',
   '--input': '<path>',
   '--target': '<ratio>',
+  '--since': '<date>',
+  '--min-weeks': '<n>',
   '--confidence': '<ratio>',
 };
 

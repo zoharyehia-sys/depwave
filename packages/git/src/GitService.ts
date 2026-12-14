@@ -79,6 +79,12 @@ export class GitService implements GitPort {
     return (await this.git(['rev-parse', '--verify', '--end-of-options', `${rev}^{commit}`])).trim();
   }
 
+  /** The commit's committer date, ISO 8601 with its offset (`2026-12-14T09:30:00+02:00`). */
+  async commitDate(rev: Revision): Promise<string> {
+    assertCommit(rev, 'revision');
+    return (await this.git(['show', '-s', '--format=%cI', '--end-of-options', `${rev}^{commit}`])).trim();
+  }
+
   async diff(base: Revision, head: Revision): Promise<FileChange[]> {
     assertCommit(base, 'base');
     const range = head === WORKTREE ? [base] : [base, head];

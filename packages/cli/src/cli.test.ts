@@ -365,6 +365,7 @@ describe('depwave shadow', () => {
       if (typeof record === 'string') throw new Error(record);
       expect(record.shadow).toEqual(written.shadow); // nothing lost or reshaped on the way
       expect(record.depwave).toBe(VERSION);
+      expect(Date.parse(record.committedAt!)).not.toBeNaN(); // the head commit's date, for --since and --min-weeks
       const history = aggregateShadow([record]);
       expect(history).toMatchObject({ observedFailures: 2, caught: 1, missed: 1, timedRuns: 1 });
       expect(history.timeReduction).toBeCloseTo(0.7);

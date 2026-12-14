@@ -9,6 +9,8 @@ export interface ShadowRecord {
   granularity?: string;
   /** The depwave version that wrote it, when the record says (format 1 and later). */
   depwave?: string;
+  /** The head commit's committer date, ISO 8601, when the record says. */
+  committedAt?: string;
   shadow: ShadowResult;
 }
 
@@ -17,6 +19,32 @@ export interface ShadowHistoryOptions {
   target?: number;
   /** Confidence for the recall lower bound. Default 0.95. */
   confidence?: number;
+  /**
+   * Count only runs of commits made at or after this time (ISO 8601): evidence from after a fix, or from the depwave
+   * version in use. Runs with no commit date are left out too, since nothing shows they qualify.
+   */
+  since?: string;
+  /** Weeks the counted evidence must span before `ready`, so a burst of failures in one week isn't enough. Default 0. */
+  minWeeks?: number;
+}
+
+/** When the counted evidence was committed: the first and last dated selection-tested runs. */
+export interface ShadowSpan {
+  from: string;
+  to: string;
+  /** (to - from) in weeks, unrounded. */
+  weeks: number;
+  /** Selection-tested runs with a commit date: what the span rests on. */
+  datedRuns: number;
+}
+
+/** The evidence one depwave version produced: a fix in a newer version doesn't change what an older one missed. */
+export interface ShadowVersionEvidence {
+  /** null: records from before depwave wrote its version. */
+  version: string | null;
+  runs: number;
+  observedFailures: number;
+  missed: number;
 }
 
 /**
@@ -43,7 +71,8 @@ export interface ShadowMiss {
  * What many shadow runs add up to.
  * no-evidence: no run that tested the selection observed a failure, so nothing is known about recall.
  * missed: at least one failing test file was not selected.
- * gathering: no miss, but too few failures were observed to show `target` recall at `confidence`.
+ * gathering: no miss, but too few failures were observed to show `target` recall at `confidence`, or the evidence
+ *   spans fewer than `minWeeks` weeks.
  * ready: no miss, and enough failures to show recall of at least `target` at `confidence`.
  */
 export type ShadowHistoryVerdict = 'no-evidence' | 'missed' | 'gathering' | 'ready';
@@ -52,8 +81,17 @@ export interface ShadowHistory {
   verdict: ShadowHistoryVerdict;
   target: number;
   confidence: number;
-  /** Records counted, after duplicates. */
+  /** Records counted, after duplicates and `since`. */
   runs: number;
+  /** The `since` given, or null. */
+  since: string | null;
+  /** Left out by `since`: runs of earlier commits, and runs with no commit date. */
+  excluded: { before: number; undated: number };
+  minWeeks: number;
+  /** When the counted, selection-tested evidence was committed; null when none of it has a date. */
+  span: ShadowSpan | null;
+  /** By depwave version, newest first; versionless records last. */
+  versions: ShadowVersionEvidence[];
   /** Byte-for-byte repeats of another record (the same artifact downloaded twice): not counted. */
   duplicates: number;
   /** Runs where depwave chose a subset: the only ones that say anything about the selection. */
@@ -92,15 +130,36 @@ export interface ShadowHistory {
 export function aggregateShadow(records: readonly ShadowRecord[], options: ShadowHistoryOptions = {}): ShadowHistory {
   const target = options.target ?? 0.999;
   const confidence = options.confidence ?? 0.95;
+  const minWeeks = options.minWeeks ?? 0;
   if (!(target > 0 && target < 1)) throw new Error(`target must be between 0 and 1 (exclusive), got ${target}`);
   if (!(confidence > 0 && confidence < 1)) throw new Error(`confidence must be between 0 and 1 (exclusive), got ${confidence}`);
+  if (!(minWeeks >= 0 && Number.isFinite(minWeeks))) throw new Error(`minWeeks must be 0 or more, got ${minWeeks}`);
+  const since = options.since ?? null;
+  const sinceMs = since === null ? null : Date.parse(since);
+  if (sinceMs !== null && Number.isNaN(sinceMs)) throw new Error(`since must be a date (ISO 8601, like 2026-12-01), got ${since}`);
 
   const seen = new Set<string>();
   const unique: ShadowRecord[] = [];
+  const excluded = { before: 0, undated: 0 };
+  let duplicates = 0;
   for (const record of records) {
     const key = JSON.stringify([record.base, record.head, record.granularity, record.shadow]);
-    if (seen.has(key)) continue;
+    if (seen.has(key)) {
+      duplicates++;
+      continue;
+    }
     seen.add(key);
+    if (sinceMs !== null) {
+      const at = committedMs(record);
+      if (at === null) {
+        excluded.undated++;
+        continue;
+      }
+      if (at < sinceMs) {
+        excluded.before++;
+        continue;
+      }
+    }
     unique.push(record);
   }
 
@@ -114,13 +173,30 @@ export function aggregateShadow(records: readonly ShadowRecord[], options: Shado
   let totalMs = 0;
   let selectedMs = 0;
   const misses = new Map<string, { count: number; heads: string[]; discovery: boolean; flaky: boolean; unresolved: boolean; narrowed: boolean }>();
+  const versions = new Map<string | null, ShadowVersionEvidence>();
+  let first: { ms: number; at: string } | null = null;
+  let last: { ms: number; at: string } | null = null;
+  let datedRuns = 0;
 
   for (const record of unique) {
     const { shadow } = record;
     const basis = basisOf(shadow);
+    const version = record.depwave ?? null;
+    const byVersion = versions.get(version) ?? { version, runs: 0, observedFailures: 0, missed: 0 };
+    byVersion.runs++;
+    versions.set(version, byVersion);
     if (shadow.runAll) runAll++;
     if (!basis.selectionTested) continue;
     selectionTested++;
+    byVersion.observedFailures += shadow.caught.length + shadow.missed.length;
+    byVersion.missed += shadow.missed.length;
+    const at = committedMs(record);
+    if (at !== null) {
+      datedRuns++;
+      // Ties keep the earlier-sorting string, so the input order never changes the result.
+      if (first === null || at < first.ms || (at === first.ms && record.committedAt! < first.at)) first = { ms: at, at: record.committedAt! };
+      if (last === null || at > last.ms || (at === last.ms && record.committedAt! > last.at)) last = { ms: at, at: record.committedAt! };
+    }
     if (!basis.complete) incomplete++;
     caught += shadow.caught.length;
     missed += shadow.missed.length;
@@ -149,17 +225,24 @@ export function aggregateShadow(records: readonly ShadowRecord[], options: Shado
   const recallLowerBound = observedFailures === 0 ? null : clopperPearsonLower(caught, observedFailures, 1 - confidence);
   const failuresNeeded = Math.ceil(Math.log(1 - confidence) / Math.log(target));
 
+  const span = first && last ? { from: first.at, to: last.at, weeks: (last.ms - first.ms) / WEEK_MS, datedRuns } : null;
+
   let verdict: ShadowHistoryVerdict;
   if (missed > 0) verdict = 'missed';
   else if (observedFailures === 0) verdict = 'no-evidence';
-  else verdict = recallLowerBound! >= target ? 'ready' : 'gathering';
+  else verdict = recallLowerBound! >= target && (span?.weeks ?? 0) >= minWeeks ? 'ready' : 'gathering';
 
   return {
     verdict,
     target,
     confidence,
     runs: unique.length,
-    duplicates: records.length - unique.length,
+    since,
+    excluded,
+    minWeeks,
+    span,
+    versions: [...versions.values()].sort((a, b) => compareVersions(b.version, a.version)),
+    duplicates,
     selectionTested,
     runAll,
     incomplete,
@@ -176,6 +259,34 @@ export function aggregateShadow(records: readonly ShadowRecord[], options: Shado
       .map(([path, m]) => ({ path, count: m.count, heads: m.heads, category: categoryOf(m) }))
       .sort((a, b) => b.count - a.count || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
   };
+}
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+function committedMs(record: ShadowRecord): number | null {
+  if (record.committedAt === undefined) return null;
+  const ms = Date.parse(record.committedAt);
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/** Semver-ish order: numeric parts compared as numbers, a pre-release before its release, null (no version) lowest. */
+export function compareVersions(a: string | null, b: string | null): number {
+  if (a === b) return 0;
+  if (a === null) return -1;
+  if (b === null) return 1;
+  const [coreA = '', preA] = a.split('-', 2);
+  const [coreB = '', preB] = b.split('-', 2);
+  const partsA = coreA.split('.');
+  const partsB = coreB.split('.');
+  for (let i = 0; i < Math.max(partsA.length, partsB.length); i++) {
+    const x = Number(partsA[i] ?? 0);
+    const y = Number(partsB[i] ?? 0);
+    if (Number.isNaN(x) || Number.isNaN(y)) return a < b ? -1 : 1;
+    if (x !== y) return x - y;
+  }
+  if (preA === undefined && preB !== undefined) return 1;
+  if (preA !== undefined && preB === undefined) return -1;
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 function categoryOf(m: { discovery: boolean; flaky: boolean; unresolved: boolean; narrowed: boolean }): MissCategory {
