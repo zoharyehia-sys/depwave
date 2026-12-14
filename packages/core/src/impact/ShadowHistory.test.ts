@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ShadowResult } from '../model/shadow.js';
-import { aggregateShadow, clopperPearsonLower, type ShadowRecord } from './ShadowHistory.js';
+import { aggregateShadow, clopperPearsonLower, compareVersions, type ShadowRecord } from './ShadowHistory.js';
 
 const result = (overrides: Partial<ShadowResult> = {}): ShadowResult => ({
   verdict: 'sound',
@@ -119,6 +119,57 @@ describe('aggregateShadow', () => {
     expect(history).toMatchObject({ timedRuns: 2, selectionTested: 3 });
     expect(history.timeReduction).toBeCloseTo(1 - 4600 / 10000);
     expect(aggregateShadow([record(result())])).toMatchObject({ timeReduction: null, timedRuns: 0 });
+  });
+
+  it('says when the evidence was committed, from the tested runs only', () => {
+    const dated = (shadow: ShadowResult, committedAt: string) => ({ ...record(shadow), committedAt });
+    const history = aggregateShadow([
+      dated(result({ failed: ['a'], caught: ['a'] }), '2026-11-02T10:00:00+02:00'),
+      dated(result({ runAll: true, basis: { selectionTested: false, complete: true } }), '2026-01-01T00:00:00Z'), // run-all: not evidence
+      dated(result(), '2026-12-14T08:00:00Z'),
+      record(result()), // no date
+    ]);
+    expect(history.span).toEqual({ from: '2026-11-02T10:00:00+02:00', to: '2026-12-14T08:00:00Z', weeks: expect.closeTo(6.0, 1), datedRuns: 2 });
+    expect(aggregateShadow([record(result())]).span).toBeNull();
+  });
+
+  it('--since counts only later commits, and leaves out runs with no date, saying how many', () => {
+    const at = (committedAt: string, ...missed: string[]) => ({ ...record(result({ failed: missed, missed })), committedAt });
+    const records = [at('2026-11-20T00:00:00Z', 'old.test.ts'), at('2026-12-02T00:00:00Z'), { ...caughtRun('a.test.ts'), committedAt: '2026-12-03T00:00:00Z' }, caughtRun('b.test.ts')];
+    expect(aggregateShadow(records).verdict).toBe('missed');
+    const since = aggregateShadow(records, { since: '2026-12-01' });
+    expect(since).toMatchObject({ verdict: 'gathering', since: '2026-12-01', runs: 2, excluded: { before: 1, undated: 1 }, observedFailures: 1, missed: 0 });
+    expect(() => aggregateShadow(records, { since: 'last week' })).toThrow(/since must be a date/);
+  });
+
+  it('--min-weeks holds back `ready` until the evidence spans that long, and needs dates to show it', () => {
+    const runs = (from: string, to: string) => [{ ...record(result({ failed: ['a'], caught: ['a'] })), committedAt: from }, { ...record(result({ failed: ['b'], caught: ['b'] })), committedAt: to }];
+    const enough = { target: 0.5, confidence: 0.5 }; // two caught failures are enough for this bound
+    expect(aggregateShadow(runs('2026-12-01T00:00:00Z', '2026-12-10T00:00:00Z'), enough).verdict).toBe('ready');
+    expect(aggregateShadow(runs('2026-12-01T00:00:00Z', '2026-12-10T00:00:00Z'), { ...enough, minWeeks: 2 }).verdict).toBe('gathering');
+    expect(aggregateShadow(runs('2026-12-01T00:00:00Z', '2026-12-15T00:00:00Z'), { ...enough, minWeeks: 2 }).verdict).toBe('ready');
+    expect(aggregateShadow([caughtRun('a'), caughtRun('b')], { ...enough, minWeeks: 1 }).verdict).toBe('gathering');
+    expect(() => aggregateShadow([], { minWeeks: -1 })).toThrow(/minWeeks/);
+  });
+
+  it('keeps each depwave version\'s evidence apart, newest first', () => {
+    const by = (depwave: string | undefined, shadow: ShadowResult) => ({ ...record(shadow), ...(depwave ? { depwave } : {}) });
+    const history = aggregateShadow([
+      by('0.9.0', result({ failed: ['a'], missed: ['a'] })),
+      by('0.10.0', result({ failed: ['b', 'c'], caught: ['b', 'c'] })),
+      by(undefined, result()),
+      by('0.10.0', result({ runAll: true, basis: { selectionTested: false, complete: true }, failed: ['d'] })),
+    ]);
+    expect(history.versions).toEqual([
+      { version: '0.10.0', runs: 2, observedFailures: 2, missed: 0 },
+      { version: '0.9.0', runs: 1, observedFailures: 1, missed: 1 },
+      { version: null, runs: 1, observedFailures: 0, missed: 0 },
+    ]);
+  });
+
+  it('orders versions numerically, a pre-release before its release', () => {
+    const sorted = ['0.10.0', null, '0.9.1', '1.0.0-beta.2', '1.0.0', '0.9.1-rc.1'].sort(compareVersions);
+    expect(sorted).toEqual([null, '0.9.1-rc.1', '0.9.1', '0.10.0', '1.0.0-beta.2', '1.0.0']);
   });
 
   it('rejects a target or confidence outside (0, 1)', () => {

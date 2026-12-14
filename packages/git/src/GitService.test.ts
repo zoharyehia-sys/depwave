@@ -38,6 +38,13 @@ describe('GitService (against a real repo)', () => {
 
   afterAll(() => repo.dispose());
 
+  it('reads a commit date as ISO 8601 with its offset, and refuses WORKTREE', async () => {
+    const date = await service.commitDate(c2);
+    expect(date).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}([+-]\d{2}:\d{2}|Z)$/);
+    expect(Math.abs(Date.parse(date) - Date.now())).toBeLessThan(24 * 60 * 60 * 1000);
+    await expect(service.commitDate(WORKTREE)).rejects.toThrow(/must be a commit/);
+  });
+
   describe('diff between commits', () => {
     it('reports A, M, D and R with oids', async () => {
       expect(byPath(await service.diff(c1, c2))).toEqual([

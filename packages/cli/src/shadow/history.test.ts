@@ -46,6 +46,10 @@ describe('parseShadowRecord', () => {
     const versioned = (format: unknown) => JSON.stringify({ format, depwave: '9.9.9', base: 'b', head: 'h', shadow });
     expect(parseShadowRecord(versioned(1), 'x.json')).toMatchObject({ depwave: '9.9.9', head: 'h' });
     expect(parseShadowRecord(versioned('1'), 'x.json')).toMatch(/bad format/);
+    const dated = (committedAt: unknown) => JSON.stringify({ format: 1, base: 'b', head: 'h', committedAt, shadow });
+    expect(parseShadowRecord(dated('2026-12-14T09:30:00+02:00'), 'x.json')).toMatchObject({ committedAt: '2026-12-14T09:30:00+02:00' });
+    expect(parseShadowRecord(dated('yesterday'), 'x.json')).toMatch(/bad committedAt/);
+    expect(parseShadowRecord(dated(42), 'x.json')).toMatch(/bad committedAt/);
     expect(() => parseShadowRecord(versioned(2), 'x.json')).toThrow('x.json: written by depwave 9.9.9 in record format 2; this depwave reads up to 1. Upgrade depwave to read it');
     const dir = mkdtempSync(join(tmpdir(), 'depwave-format-'));
     try {
