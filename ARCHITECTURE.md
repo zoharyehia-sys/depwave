@@ -594,6 +594,7 @@ Each one has to help people understand dependencies or run the right tests. depw
 - From Phase 3: interactive HTML graph explorer, framework plugins (Next.js routes, NestJS DI, Storybook stories), Python analysis, and `depwave watch`, once incremental graph updates exist.
 - More package managers: Bun lockfiles and Yarn Classic.
 - Every new language or package manager gets its own fixtures and soundness tests.
+- Java (Maven first, then Gradle): the plan is in [docs/design/java.md](docs/design/java.md).
 
 ---
 
