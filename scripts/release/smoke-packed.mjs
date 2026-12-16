@@ -57,7 +57,7 @@ try {
   const installed = join(modules, 'depwave');
   assert.ok(!existsSync(join(modules, 'tree-sitter-typescript')), 'tree-sitter-typescript came back as a dependency');
   assert.ok(!existsSync(join(modules, '@depwave')), 'a private @depwave package leaked into the install');
-  for (const file of ['dist/depwave.mjs', 'grammars/tree-sitter-tsx.wasm', 'grammars/tree-sitter-typescript.wasm', 'README.md', 'LICENSE', 'THIRD-PARTY-LICENSES.txt']) {
+  for (const file of ['dist/depwave.mjs', 'grammars/tree-sitter-tsx.wasm', 'grammars/tree-sitter-typescript.wasm', 'grammars/tree-sitter-java.wasm', 'grammars/LICENSE-tree-sitter-java', 'README.md', 'LICENSE', 'THIRD-PARTY-LICENSES.txt']) {
     assert.ok(existsSync(join(installed, file)), `missing from the package: ${file}`);
   }
   const sizeMb = sizeOf(modules) / 1e6;

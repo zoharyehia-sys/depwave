@@ -6,11 +6,12 @@ import type { LanguageAdapter } from '@depwave/core';
  * WASM Tree-sitter (web-tree-sitter): no native build, identical behaviour on every OS and inside worker threads.
  * The grammars are vendored in `grammars/` (see its README), one level up from src/, dist/ and the published bundle.
  */
-export type GrammarId = 'typescript' | 'tsx';
+export type GrammarId = 'typescript' | 'tsx' | 'java';
 
 const GRAMMAR_FILES: Record<GrammarId, URL> = {
   typescript: new URL('../grammars/tree-sitter-typescript.wasm', import.meta.url),
   tsx: new URL('../grammars/tree-sitter-tsx.wasm', import.meta.url),
+  java: new URL('../grammars/tree-sitter-java.wasm', import.meta.url),
 };
 
 /** A language adapter that knows which Tree-sitter grammar parses its files. */

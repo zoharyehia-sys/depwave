@@ -7,6 +7,8 @@ import type { LanguageId, SourceLocation, Span, SymbolKind } from './graph.js';
 export interface FileFacts {
   path: string;
   language: LanguageId;
+  /** Java: the file's `package` (absent in the default package). Same-package classes see each other with no import. */
+  javaPackage?: string;
   contentHash: string;
   parserVersion: string;
   imports: ImportFact[];

@@ -5,6 +5,9 @@ CLI and the JSON output.
 
 ## Unreleased
 
+- **Groundwork for Java** ([design](docs/design/java.md)): the Tree-sitter Java grammar and a Java fact extractor
+  (package, imports, declared types, names used as types, `Class.forName`). Not turned on yet: `.java` files are handled
+  as before until depwave can link Java names.
 - **Shadow evidence has a date and a version:** `depwave shadow --format json` records the head commit's date
   (`committedAt`). `shadow history` shows the period the evidence covers and, across depwave versions, each one's runs
   and misses. `--since <date>` counts only later commits, so a fixed miss no longer keeps the verdict at `missed` for

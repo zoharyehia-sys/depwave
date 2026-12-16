@@ -1,6 +1,6 @@
 import type { NodeId } from './ids.js';
 
-export type LanguageId = 'typescript' | 'tsx' | 'javascript' | 'jsx' | 'python';
+export type LanguageId = 'typescript' | 'tsx' | 'javascript' | 'jsx' | 'python' | 'java';
 
 export type NodeKind = 'package' | 'file' | 'symbol' | 'test' | 'external' | 'unresolved';
 
