@@ -7,6 +7,7 @@ export const LANGUAGE_EXTENSIONS: Readonly<Record<LanguageId, readonly string[]>
   javascript: ['.js', '.mjs', '.cjs'],
   jsx: ['.jsx'],
   python: ['.py', '.pyi'],
+  java: ['.java'],
 };
 
 const BY_EXTENSION = new Map<string, LanguageId>(

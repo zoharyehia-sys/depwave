@@ -25,6 +25,11 @@ export class LanguageRegistry<A extends LanguageAdapter = LanguageAdapter> {
   }
 }
 
+/**
+ * The languages depwave analyzes. Java has an adapter (JavaAdapter) but isn't registered yet: registering it makes `.java`
+ * files sources, and until the linker can resolve Java names (docs/design/java.md, milestone 3) a changed Java file
+ * would reach no test. Unregistered, Java files are tracked paths like any asset, and keep today's conservative handling.
+ */
 export function createDefaultRegistry(): LanguageRegistry<TreeSitterLanguageAdapter> {
   return new LanguageRegistry<TreeSitterLanguageAdapter>()
     .register(new TypeScriptAdapter('typescript'))
