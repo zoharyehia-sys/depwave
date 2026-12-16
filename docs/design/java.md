@@ -53,7 +53,8 @@ A new `LanguageAdapter` with `id: 'java'` and `extensions: ['.java']`. `Language
 `java`.
 
 **Grammar.** `tree-sitter-java.wasm`, vendored into `packages/parser/grammars` like the TypeScript grammars (copied from
-the npm package with its license and SHA-256, no new dependency). Adding it bumps `PARSER_VERSION`.
+the npm package with its license and SHA-256, no new dependency). No Java facts are cached before the adapter is
+registered, so `PARSER_VERSION` only needs a bump when Java extraction changes after that.
 
 **Facts.** The extractor fills the existing `FileFacts` (no model change except one optional field):
 
@@ -239,8 +240,9 @@ The design is only as good as shadow mode says it is. Before Java support is cal
 
 Each is one PR, merged with `pnpm check` green and its fixtures:
 
-1. **Parser.** `java` language, vendored grammar, `JavaAdapter` and its facts, with extraction tests. Java files are
-   inventoried but not yet linked to each other.
+1. **Parser.** `java` language, vendored grammar, `JavaAdapter` and its facts, with extraction tests. The adapter isn't
+   registered yet: as a source file, a changed `.java` file would reach no test until milestone 3 links Java names, so
+   until then `.java` files keep today's handling.
 2. **Maven workspace and triggers.** `MavenWorkspace`, the pom and toolchain triggers, resource and generated-source
    rules, and Java test detection.
 3. **Type index and linking.** `JavaTypeIndex`, `JavaResolver`, `CompositeResolver`, `createResolver` taking facts,
