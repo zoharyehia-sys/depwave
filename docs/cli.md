@@ -11,6 +11,7 @@ Every command, option and exit code of the `depwave` CLI, plus configuration and
 | `depwave why <file>` | Shows the shortest dependency chain from a change to `<file>`, or says it isn't impacted |
 | `depwave shadow --results <file>` | Checks a full test run's failures against what depwave would have selected ([shadow mode](../README.md#shadow-mode)) |
 | `depwave shadow history --input <path>` | Adds up saved `depwave shadow --format json` outputs: observed recall, its confidence bound, and whether the evidence backs selective runs ([shadow history](../README.md#shadow-history)) |
+| `depwave doctor` | Says whether this repository is safe for selective runs: git and the merge base, workspace detection, unresolved imports, the test runner and test files, and cache health |
 | `depwave cycles` | Lists import cycles: groups of files that import each other, each shown as its shortest loop |
 | `depwave graph` | Draws workspace packages, or the files of one package, as a Mermaid or Graphviz diagram |
 | `depwave cache stats` | Shows what the cache holds, and its size |
@@ -22,9 +23,9 @@ Every command, option and exit code of the `depwave` CLI, plus configuration and
 
 | Option | Default | Applies to | Meaning |
 |---|---|---|---|
-| `--base <rev>` | `origin/main` | `impact`, `why`, `shadow` | Revision to compare against. The merge base with `--head` is used, so commits that landed on the base branch after you branched don't count |
-| `--head <rev>` | `HEAD` | `impact`, `why`, `shadow` | Revision to analyze. `WORKTREE` adds uncommitted and untracked changes |
-| `--format <f>` | `text` | `impact`, `why`, `shadow` | `text` or `json`. `impact` and `shadow` also accept `markdown`, which is used for PR comments |
+| `--base <rev>` | `origin/main` | `impact`, `why`, `shadow`, `doctor` | Revision to compare against. The merge base with `--head` is used, so commits that landed on the base branch after you branched don't count |
+| `--head <rev>` | `HEAD` | `impact`, `why`, `shadow`, `doctor` | Revision to analyze. `WORKTREE` adds uncommitted and untracked changes |
+| `--format <f>` | `text` | `impact`, `why`, `shadow`, `doctor` | `text` or `json`. `impact`, `shadow` and `doctor` also accept `markdown`, which is used for PR comments |
 | `--granularity <g>` | `symbol` | `impact`, `why`, `shadow` | `symbol` follows functions, classes and variables. `file` follows whole files and never selects fewer tests |
 | `--explain <n>` | `3` | `impact` | With `--format markdown`, includes `depwave why` paths for the top `n` tests (`0` for none) |
 | `--results <file>` | required | `shadow` | Vitest/Jest JSON or JUnit XML, detected from the content. Repeatable |
@@ -39,8 +40,9 @@ Every command, option and exit code of the `depwave` CLI, plus configuration and
 | `--since <date>` | none | `shadow history` | Count only runs of commits made on or after this date (ISO 8601; a bare date is midnight UTC), e.g. the date of a fix. Runs with no commit date are left out too |
 | `--min-weeks <n>` | `0` | `shadow history` | Weeks the counted evidence must span (first to last commit date) before the verdict can be `ready` |
 | `--check` | off | `shadow history` | Exit with 3 unless the verdict is `ready` |
+| `--strict` | off | `doctor` | Exit with 5 unless the verdict is `safe` |
 | `--cwd <dir>` | current directory | all | Repository to analyze (`shadow history`: where relative `--input` paths start) |
-| `--no-cache` | cache on | all but `cache` | Skips the `.depwave/` cache |
+| `--no-cache` | cache on | all but `cache` | Skips the `.depwave/` cache (`doctor` reports it as disabled instead of checking it) |
 
 `depwave why` accepts a path relative to the current directory, an absolute path, or a repo-relative path.
 
@@ -61,6 +63,7 @@ depwave graph --level file --package @acme/ui --format dot | dot -Tsvg > ui.svg
 | `1` | Failure, with a one-line message on stderr: not a git repository, an unknown revision, an invalid manifest or config, an invalid option, a path `why` doesn't know, or a results file without tests |
 | `3` | `shadow`: a failing test file was not selected. `shadow history --check`: the evidence doesn't show the target recall yet |
 | `4` | `cycles`: at least one import cycle exists, so CI can use it as a lint |
+| `5` | `doctor --strict`: the verdict isn't `safe` |
 
 ## JSON output
 
@@ -80,8 +83,10 @@ everything was selected (nothing could be missed, so the run says nothing about 
 when some test files have no result or some failures name no file. When the results have durations, `time` has `totalMs` and `selectedMs` (test time over the test files depwave knows, and the part it would have selected), `files` timed and `unmeasured`. When a test was missed, `diagnoses` has one entry per missed file: `kind` (`narrowed`, `unresolved`, `no-path` or `unrecognized`), `reaches` (files it depends on, itself included), `reachesChanged` and `unresolved`. `depwave shadow history --format json` prints `history` (the verdict, run counts, `observedFailures`, `caught`, `missed`, `recall`, `recallLowerBound`, `failuresNeeded`, `reduction`, `timeReduction` (over the `timedRuns` with durations), `span` (`from`, `to`, `weeks`, `datedRuns`),
 `since`, `excluded` (`before`, `undated`), `minWeeks`, `versions` (`version`, `runs`, `observedFailures`, `missed`, newest
 first) and `misses`, each with its `category`), plus the `sources` read and the JSON files `skipped`. `depwave cycles --format json` prints each cycle's sorted `files` and one `loop`, plus unresolved
-imports (a cycle through one can't be seen). `depwave graph --format json` prints `nodes` and `edges`. The JSON shapes
-aren't stable yet.
+imports (a cycle through one can't be seen). `depwave graph --format json` prints `nodes` and `edges`. `depwave doctor
+--format json` prints `verdict` (`safe`, `caution` or `unsafe`) and `checks`, one per area (`git`, `workspace`,
+`imports`, `tests`, `cache`) with its own `status` (`ok`, `warning` or `error`), a one-line `summary` and `details`.
+The JSON shapes aren't stable yet.
 
 ## Configuration
 

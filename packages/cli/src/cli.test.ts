@@ -5,6 +5,7 @@ import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 import { createCli, VERSION } from './cli.js';
 import { TempRepo } from '../../../test/support/tempRepo.js';
+import { EXIT_UNSAFE } from './commands/DoctorCommand.js';
 import { EXIT_FAILURE } from './commands/ImpactCommand.js';
 import { EXIT_MISSED } from './commands/ShadowCommand.js';
 import { repoRelative } from './commands/WhyCommand.js';
@@ -172,6 +173,68 @@ describe('depwave cache', () => {
     const dir = mkdtempSync(join(tmpdir(), 'depwave-not-a-repo-'));
     try {
       const { code, stderr } = await run(['cache', 'stats', '--cwd', dir]);
+      expect(code).toBe(EXIT_FAILURE);
+      expect(stderr).toMatch(/^depwave: .*not a git repository/i);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('depwave doctor', () => {
+  it('is safe on a repository with a resolvable base, a detected runner, and no unresolved imports', async () => {
+    const { repo } = TempRepo.from(
+      new Map([
+        ['package.json', '{ "name": "demo", "devDependencies": { "vitest": "^1.0.0" } }\n'],
+        ['src/a.ts', 'export const a = 1;\n'],
+        ['src/a.test.ts', "import { a } from './a';\n"],
+      ]),
+    );
+    try {
+      const { code, stdout, stderr } = await run(['doctor', '--cwd', repo.dir, '--base', 'HEAD', '--no-cache']);
+      expect(stderr).toBe('');
+      expect(code).toBe(0);
+      expect(stdout).toMatch(/^depwave doctor: safe for selective runs ✔\n/);
+      expect(stdout).toContain('tests: 1 test file across 1 package ✔\n');
+      expect(stdout).toContain('cache: disabled (--no-cache) ✔\n');
+    } finally {
+      repo.dispose();
+    }
+  });
+
+  it('is caution with an unresolved import or an undetected runner, and --strict turns that into a non-zero exit', async () => {
+    const { repo } = TempRepo.from(new Map([['package.json', '{ "name": "demo" }\n'], ['src/a.test.ts', "import { x } from './missing';\n"]]));
+    try {
+      const plain = await run(['doctor', '--cwd', repo.dir, '--base', 'HEAD', '--no-cache']);
+      expect(plain.code).toBe(0); // caution alone doesn't fail the run
+      expect(plain.stdout).toMatch(/^depwave doctor: selective runs are possible, with the caveats below \?\n/);
+      expect(plain.stdout).toContain('imports: 1 unresolved import ?\n');
+      expect(plain.stdout).toContain('test runner not detected');
+
+      const strict = await run(['doctor', '--cwd', repo.dir, '--base', 'HEAD', '--no-cache', '--strict']);
+      expect(strict.code).toBe(EXIT_UNSAFE);
+    } finally {
+      repo.dispose();
+    }
+  });
+
+  it('is unsafe with no test files, and reports that in json', async () => {
+    const { repo } = TempRepo.from(new Map([['package.json', '{ "name": "demo" }\n'], ['src/a.ts', 'export const a = 1;\n']]));
+    try {
+      const { code, stdout } = await run(['doctor', '--cwd', repo.dir, '--base', 'HEAD', '--no-cache', '--format', 'json']);
+      expect(code).toBe(0);
+      const report = JSON.parse(stdout);
+      expect(report.verdict).toBe('unsafe');
+      expect(report.checks.find((c: { id: string }) => c.id === 'tests')).toMatchObject({ status: 'error' });
+    } finally {
+      repo.dispose();
+    }
+  });
+
+  it('fails with one readable line outside a git repository', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'depwave-not-a-repo-'));
+    try {
+      const { code, stderr } = await run(['doctor', '--cwd', dir]);
       expect(code).toBe(EXIT_FAILURE);
       expect(stderr).toMatch(/^depwave: .*not a git repository/i);
     } finally {

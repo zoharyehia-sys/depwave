@@ -3,6 +3,14 @@
 depwave follows [Semantic Versioning](https://semver.org). Until 1.0, a minor version can change selection rules, the
 CLI and the JSON output.
 
+## Unreleased
+
+- **`depwave doctor`:** says whether a repository is safe for selective runs right now: git and the merge base,
+  workspace detection, unresolved imports (dynamic ones called out separately), the test runner and test files, and
+  cache health. Each check is `ok`, `warning` or `error`; the overall verdict is `safe`, `caution` or `unsafe`.
+  `--strict` exits with 5 unless it's `safe`, for gating CI before trusting selective runs. `--format json` or
+  `markdown` for scripts and PR comments.
+
 ## 0.1.0-alpha.0 (2026-12-19)
 
 The first npm release. It's an alpha: run it in

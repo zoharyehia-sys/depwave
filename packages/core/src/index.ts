@@ -2,6 +2,7 @@ export * from './errors.js';
 export * from './paths.js';
 
 export * from './model/changes.js';
+export * from './model/doctor.js';
 export * from './model/facts.js';
 export * from './model/graph.js';
 export * from './model/ids.js';
@@ -23,6 +24,7 @@ export * from './graph/DependencyGraph.js';
 export * from './graph/cycles.js';
 export * from './graph/export.js';
 export * from './build/GraphBuilder.js';
+export * from './diagnostics/Doctor.js';
 export * from './diff/DiffAnalyzer.js';
 export * from './impact/ImpactPredictor.js';
 export * from './impact/TestSelector.js';
