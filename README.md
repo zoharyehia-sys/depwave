@@ -92,6 +92,7 @@ its cache in `.depwave/`, which contains its own `.gitignore`.
 | `depwave why <file>` | Shows the chain from a change to a test, or says why the test isn't impacted |
 | `depwave shadow --results <file>` | Checks a full test run's failures against what depwave would have selected |
 | `depwave shadow history --input <dir>` | Adds up many shadow runs: recall, its confidence bound, and whether selective runs are backed by the evidence |
+| `depwave doctor` | Says whether this repository is safe for selective runs: git, workspace detection, unresolved imports, test runner, cache |
 | `depwave cycles` | Lists import cycles, and exits with 4 when there are any, so CI can use it as a lint |
 | `depwave graph` | Draws workspace packages, or the files of one package, as Mermaid or Graphviz |
 | `depwave cache stats`, `depwave cache clear` | Inspect or empty the analysis cache in `.depwave/` |

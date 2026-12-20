@@ -36,7 +36,7 @@ export function selectTests(impacted: readonly ImpactedNode[], head: GraphView, 
 }
 
 /** The package's own test runner dependency, else the repo root's, else unknown. */
-function runnerFor(pkg: WorkspacePackage | undefined, root: WorkspacePackage | undefined): TestPlanGroup['runner'] {
+export function runnerFor(pkg: WorkspacePackage | undefined, root: WorkspacePackage | undefined): TestPlanGroup['runner'] {
   for (const candidate of [pkg, root]) {
     const runner = RUNNERS.find((r) => candidate?.dependencies.includes(r));
     if (runner) return runner;

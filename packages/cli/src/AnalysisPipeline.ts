@@ -158,11 +158,11 @@ export class AnalysisPipeline {
   }
 
   /** The graph of one revision (a commit, or WORKTREE), from the snapshot cache when possible. */
-  async graphAt(rev: Revision): Promise<{ rev: string; graph: DependencyGraph; unresolved: UnresolvedImport[] }> {
+  async graphAt(rev: Revision): Promise<{ rev: string; graph: DependencyGraph; unresolved: UnresolvedImport[]; workspace: Workspace }> {
     this.stats = { snapshotHits: 0, factsFromCache: 0, filesParsed: 0 };
     const resolved = await this.deps.git.resolveRevision(rev);
-    const { graph, unresolved } = await this.snapshot(resolved);
-    return { rev: resolved, graph, unresolved };
+    const { graph, unresolved, workspace } = await this.snapshot(resolved);
+    return { rev: resolved, graph, unresolved, workspace };
   }
 
   /** Both sides of every changed lockfile the adapter understands, plus the config that decides hoisting, at head. */

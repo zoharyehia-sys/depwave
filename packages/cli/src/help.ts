@@ -66,6 +66,7 @@ Test selection
   shadow history  Add up many shadow runs: recall, its confidence bound, and whether to switch
 
 Understanding the repository
+  doctor          Say whether this repository is safe for selective runs
   cycles          List import cycles
   graph           Draw the package or file dependency graph (Mermaid or Graphviz)
   cache stats     Show what the analysis cache holds

@@ -1,6 +1,7 @@
 import { Builtins, type Cli } from 'clipanion';
 import { CacheClearCommand, CacheStatsCommand } from './commands/CacheCommands.js';
 import { CyclesCommand } from './commands/CyclesCommand.js';
+import { DoctorCommand } from './commands/DoctorCommand.js';
 import { GraphCommand } from './commands/GraphCommand.js';
 import { ImpactCommand } from './commands/ImpactCommand.js';
 import { ShadowCommand } from './commands/ShadowCommand.js';
@@ -23,6 +24,7 @@ export function createCli(): Cli {
   cli.register(Builtins.VersionCommand);
   cli.register(ImpactCommand);
   cli.register(WhyCommand);
+  cli.register(DoctorCommand);
   cli.register(ShadowCommand);
   cli.register(ShadowHistoryCommand);
   cli.register(CyclesCommand);

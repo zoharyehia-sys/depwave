@@ -6,3 +6,4 @@ export { describeMiss, formatDuration, renderShadowMarkdown, renderShadowText, t
 export { renderCyclesText, type CyclesContext } from './CyclesReporter.js';
 export { renderDot, renderMermaid } from './GraphReporter.js';
 export { floorPercent, renderShadowHistoryMarkdown, renderShadowHistoryText } from './ShadowHistoryReporter.js';
+export { renderDoctorMarkdown, renderDoctorText } from './DoctorReporter.js';
