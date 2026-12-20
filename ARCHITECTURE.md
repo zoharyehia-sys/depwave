@@ -551,7 +551,7 @@ checkout.test.ts
 
 ### Phase 3: Advanced features (weeks 9–12)
 - `DYNAMIC_IMPORT` glob edges, confidence propagation, `conservative|balanced|aggressive` policies.
-- Python `LanguageAdapter`, which proves the language-agnostic design.
+- Python `LanguageAdapter`, which proves the language-agnostic design: the plan is in [docs/design/python.md](docs/design/python.md).
 - TS Compiler API **precision mode** for method calls through interfaces.
 - **Plugin API** for framework conventions (Next.js routes, NestJS DI, Storybook stories).
 - **Git co-change mining:** files that historically change together get a ranking boost (never a set change).
@@ -591,7 +591,7 @@ Each one has to help people understand dependencies or run the right tests. depw
 5. **Historical risk ordering.** Use test duration and failure history to order impacted tests. Like co-change mining in Phase 3, this may change the order, never the set: history must not remove a test.
 
 ### Later
-- From Phase 3: interactive HTML graph explorer, framework plugins (Next.js routes, NestJS DI, Storybook stories), Python analysis, and `depwave watch`, once incremental graph updates exist.
+- From Phase 3: interactive HTML graph explorer, framework plugins (Next.js routes, NestJS DI, Storybook stories), Python analysis (pip/venv first, then Poetry and uv workspaces: the plan is in [docs/design/python.md](docs/design/python.md)), and `depwave watch`, once incremental graph updates exist.
 - More package managers: Bun lockfiles and Yarn Classic.
 - Every new language or package manager gets its own fixtures and soundness tests.
 - Java (Maven first, then Gradle): the plan is in [docs/design/java.md](docs/design/java.md).
